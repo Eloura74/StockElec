@@ -1,0 +1,101 @@
+{
+  "audit": {
+    "projet": "StockElec",
+    "date": "2026-12-07",
+    "commit_reference": "9ed4dcb9287f2f118c22f6cbf0cf7434206c56b6",
+    "branche": "main",
+    "depot": "a:\\02-PROJECTS\\GestionStockQuentinElec",
+    "repo_remote": "https://github.com/Eloura74/StockElec.git",
+    "projet_vercel": "stock-elec",
+    "methode": "analyse statique non destructive",
+    "statut_global": "termine"
+  },
+  "stack": {
+    "framework": "Next.js 16.2.9",
+    "ui": "React 19.2.4",
+    "langage": "TypeScript ^5 (strict)",
+    "orm": "Prisma ^6.19.3",
+    "sgbd": "PostgreSQL",
+    "pwa": "@ducanh2912/next-pwa ^10.2.9",
+    "auth": "jose JWT HS256 + bcryptjs",
+    "ia": "@google/generative-ai (Gemini, 4 modeles en repli)",
+    "email": "imapflow + mailparser + nodemailer",
+    "ui_libs": "tailwindcss v4, lucide-react, recharts, sonner, next-themes",
+    "documents": "jspdf, pdf-parse, xlsx",
+    "scan": "html5-qrcode"
+  },
+  "modeles_prisma": [
+    "Article", "Chantier", "Mouvement", "Outillage", "MouvementOutillage",
+    "User", "FactureFournisseur", "LigneFactureFournisseur",
+    "ReferenceAlias", "ConfigMail"
+  ],
+  "routes_http": [
+    "GET /api/backup/export (GERANT)",
+    "GET /api/cron/backup (CRON_SECRET si defini)",
+    "GET /api/cron/fetch-emails (CRON_SECRET si defini)",
+    "POST /api/factures/parse (session)",
+    "GET /api/fix-db (GERANT, mutatif)",
+    "POST /api/scan-photo (session)",
+    "POST /api/sync (session)"
+  ],
+  "server_actions": [
+    "auth", "articles", "chef-articles", "mouvements", "depart", "retour",
+    "chantiers", "outillage", "factures", "config-mail", "import-articles",
+    "inventaire", "reception-magique", "reassort", "rentabilite", "alias"
+  ],
+  "pages": [
+    "/", "/login", "/mot-de-passe-oublie", "/reset-password",
+    "/catalogue", "/catalogue/[id]", "/catalogue/import",
+    "/chantiers", "/chantiers/[id]",
+    "/outillage", "/outillage/nouveau", "/outillage/[id]",
+    "/depart-matin", "/mouvements", "/inventaire", "/inventaire-rapide",
+    "/reassort", "/reception-magique", "/fournisseurs", "/rentabilite",
+    "/journal", "/equipe", "/parametres", "/guide"
+  ],
+  "roles": {
+    "GERANT": "acces complet (sidebar + toutes pages)",
+    "CHEF_EQUIPE": "/depart-matin uniquement"
+  },
+  "volumetrie_code": {
+    "fichiers_ts_tsx": 118,
+    "fichiers_actions": 16,
+    "routes_api": 7,
+    "composants": 39,
+    "tests_automatises": 0
+  },
+  "risques_p0": [
+    "actions serveur sans controle de session (chantiers, outillage, reassort, alias)",
+    "secret JWT de repli code en dur (auth.ts)",
+    "admin auto-recree cedricelec/cogolin (initAdmin)",
+    "CRON_SECRET optionnel -> routes cron publiques si absent",
+    "fausse sauvegarde hebdomadaire (cron = comptage + log uniquement)",
+    "imapPassword en clair en base et dans les exports"
+  ],
+  "points_forts": [
+    "anti-doublon multi-cles (article-matching.ts)",
+    "offline-first IndexedDB + sync idempotente [SYNC:id]",
+    "event sourcing du stock (source de verite unique)",
+    "transactions sur operations critiques",
+    "workflow dev/preview/prod documente avec gardes"
+  ],
+  "fichiers_sensibles": [
+    "app/.env", "app/.env.prod.bak", ".env.local",
+    "app/backups/*.json", "data/audit.json",
+    "app/dev.db (residu)", "app/prisma/dev.db (residu)"
+  ],
+  "livrables": [
+    "00_EXECUTIVE_SUMMARY.md", "01_DESCRIPTION_COMPLETE_STOCKELEC.md",
+    "02_CARTOGRAPHIE_FONCTIONNELLE.md", "03_ARCHITECTURE_TECHNIQUE.md",
+    "04_ARBORESCENCE_PROJET.md", "05_BASE_DE_DONNEES.md",
+    "06_DICTIONNAIRE_DE_DONNEES.md", "07_LOGIQUE_METIER_STOCK.md",
+    "08_DOCUMENTATION_API.md", "09_FRONTEND_UX_UI.md",
+    "10_AUDIT_SECURITE.md", "11_INFRASTRUCTURE_DEPLOIEMENT.md",
+    "12_PERFORMANCES_SCALABILITE.md", "13_QUALITE_CODE_DETTE_TECHNIQUE.md",
+    "14_TESTS_FIABILITE.md", "15_SAUVEGARDES_RESTAURATION.md",
+    "16_DEPENDANCES_LICENCES_CONFORMITE.md", "17_ANALYSE_RISQUES.md",
+    "18_ROADMAP_AMELIORATIONS.md", "19_GUIDE_INSTALLATION_MAINTENANCE.md",
+    "20_GUIDE_UTILISATEUR.md", "21_CONTEXTE_IA_STOCKELEC.md",
+    "22_RAPPORT_AUDIT_INTEGRAL.md", "23_REGISTRE_PREUVES.md",
+    "AUDIT_PROGRESS.md", "README.md", "audit_inventory.json"
+  ]
+}
