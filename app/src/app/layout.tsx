@@ -10,16 +10,18 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { OfflineSyncBanner } from "@/components/OfflineSyncBanner";
 import { TopContextBar } from "@/components/TopContextBar";
 import { PwaRegister } from "@/components/PwaRegister";
+import { SplashVideo } from "@/components/SplashVideo";
 import { Toaster } from "sonner";
 
-const inter = Inter({ 
+const inter = Inter({
   subsets: ["latin"],
-  display: "swap"
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "StockElec — Pilotage & Gestion des Chantiers",
-  description: "Plateforme professionnelle d'élite pour la gestion des stocks, chantiers et outillages de Quentin Électricité",
+  description:
+    "Plateforme professionnelle d'élite pour la gestion des stocks, chantiers et outillages de Quentin Électricité",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -31,7 +33,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0f17" }
+    { media: "(prefers-color-scheme: dark)", color: "#0b0f17" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -60,15 +62,18 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <CyberThemeProvider>
+            {/* Écran de démarrage : vidéo jouée une fois au lancement */}
+            <SplashVideo />
+
             {showSidebar && <Sidebar />}
-            
+
             <main
               className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden relative ${
                 showSidebar ? "p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8" : "p-0"
               }`}
             >
               {/* Fond d'ambiance CédricElec haute définition (filigrane subtil) */}
-              <div 
+              <div
                 className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat opacity-[0.04] dark:opacity-[0.09] transition-opacity duration-500"
                 style={{ backgroundImage: `url('/images/cedricelec_bg.jpg')` }}
               />
@@ -90,13 +95,14 @@ export default async function RootLayout({
             {/* Enregistrement PWA & Invite d'installation Android/PC */}
             <PwaRegister />
 
-            <Toaster 
-              position="bottom-right" 
-              richColors 
+            <Toaster
+              position="bottom-right"
+              richColors
               theme="system"
               toastOptions={{
-                className: "text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#111622]/95 shadow-xl text-slate-900 dark:text-white",
-                duration: 3500
+                className:
+                  "text-xs rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#111622]/95 shadow-xl text-slate-900 dark:text-white",
+                duration: 3500,
               }}
             />
           </CyberThemeProvider>
