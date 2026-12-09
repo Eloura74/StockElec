@@ -1,59 +1,71 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const SPLASH_KEY = "stockelec_splash_seen";
+const MAX_DURATION_MS = 15000;
 
 /**
- * Écran de démarrage plein écran : lit /video.mp4 une fois par session
- * navigateur, puis se referme (fin de vidéo, clic/tap, ou durée max).
+ * Vidéo de lancement plein écran, jouée une fois par session navigateur.
+ * - Autoplay muet : muted + playsInline forcés sur l'élément DOM (iOS/Android)
+ * - Si l'autoplay est bloqué (mobile) : un tap relance la lecture (geste autorisé)
+ * - Fermeture : fin de vidéo, bouton « Passer », erreur de chargement, ou durée max
  */
 export function SplashVideo() {
-  const [visible, setVisible] = useState(false);
-  const [fading, setFading] = useState(false);
+  const [state, setState] = useState<"hidden" | "visible" | "fading">("hidden");
+  const [needTapToPlay, setNeedTapToPlay] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  const dismiss = useCallback(() => setState("fading"), []);
+
+  // Une seule fois par session (nouvel onglet / relance PWA = nouveau lancement)
   useEffect(() => {
-    // Une seule fois par session (nouvel onglet/app ouvert = nouveau lancement)
     try {
       if (sessionStorage.getItem(SPLASH_KEY)) return;
       sessionStorage.setItem(SPLASH_KEY, "1");
     } catch {
-      // sessionStorage indisponible → on joue quand même
+      /* sessionStorage indisponible : on joue quand même */
     }
-    setVisible(true);
+    setState("visible");
+  }, []);
+
+  // Retire le nœud du DOM une fois le fondu terminé
+  const handleTransitionEnd = () => {
+    if (state === "fading") setState("hidden");
+  };
+
+  const tryPlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    // React n'applique pas toujours muted/playsInline au DOM : on force
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video
+      .play()
+      .then(() => setNeedTapToPlay(false))
+      .catch(() => setNeedTapToPlay(true));
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
-
-    const video = videoRef.current;
-    const dismiss = () => setFading(true);
-    const MAX_DURATION_MS = 15000;
+    if (state !== "visible") return;
+    tryPlay();
+    // Sécurité : ne jamais rester bloqué sur l'écran de lancement
     const timer = setTimeout(dismiss, MAX_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [state, tryPlay, dismiss]);
 
-    video?.addEventListener("ended", dismiss);
-    video?.play().catch(() => dismiss()); // autoplay bloqué → on ferme
-
-    return () => {
-      clearTimeout(timer);
-      video?.removeEventListener("ended", dismiss);
-    };
-  }, [visible]);
-
-  if (!visible) return null;
+  if (state === "hidden") return null;
 
   return (
     <div
-      role="button"
-      aria-label="Passer l'introduction"
-      onClick={() => setFading(true)}
-      className={`fixed inset-0 z-9999 flex items-center justify-center bg-[#0b0f17] cursor-pointer transition-opacity duration-700 ${
-        fading ? "opacity-0 pointer-events-none" : "opacity-100"
+      role="dialog"
+      aria-label="Vidéo de lancement StockElec"
+      onTransitionEnd={handleTransitionEnd}
+      onClick={needTapToPlay ? tryPlay : undefined}
+      className={`fixed inset-0 z-9999 flex items-center justify-center bg-black transition-opacity duration-700 ${
+        state === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
-      onTransitionEnd={() => {
-        if (fading) setVisible(false);
-      }}
     >
       <video
         ref={videoRef}
@@ -62,11 +74,30 @@ export function SplashVideo() {
         playsInline
         autoPlay
         preload="auto"
+        {...{ "webkit-playsinline": "true" }}
+        onEnded={dismiss}
+        onError={dismiss}
         className="h-full w-full object-contain"
       />
-      <span className="absolute bottom-6 right-6 text-xs text-slate-400/70 select-none">
-        Appuyer pour continuer
-      </span>
+
+      {needTapToPlay && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="rounded-full bg-white/10 px-6 py-3 text-sm font-medium text-white backdrop-blur">
+            Touchez pour lancer la vidéo
+          </span>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismiss();
+        }}
+        className="absolute bottom-6 right-6 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-medium text-slate-300 backdrop-blur transition-colors hover:bg-white/15"
+      >
+        Passer l&apos;introduction
+      </button>
     </div>
   );
 }

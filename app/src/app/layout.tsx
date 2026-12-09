@@ -10,7 +10,6 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { OfflineSyncBanner } from "@/components/OfflineSyncBanner";
 import { TopContextBar } from "@/components/TopContextBar";
 import { PwaRegister } from "@/components/PwaRegister";
-import { SplashVideo } from "@/components/SplashVideo";
 import { Toaster } from "sonner";
 
 const inter = Inter({
@@ -62,9 +61,6 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <CyberThemeProvider>
-            {/* Écran de démarrage : vidéo jouée une fois au lancement */}
-            <SplashVideo />
-
             {showSidebar && <Sidebar />}
 
             <main
