@@ -2,8 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const SPLASH_KEY = "stockelec_splash_seen";
+const SPLASH_KEY = "stockelec_splash_seen_v2";
 const MAX_DURATION_MS = 15000;
+
+/** ?intro=1 dans l'URL force le rejeu (utile pour tester). */
+const forcePlay = () =>
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).has("intro");
+
+/** Splash déjà vu cette session ? (lu une fois, au montage) */
+const alreadySeen = () => {
+  try {
+    return !forcePlay() && Boolean(sessionStorage.getItem(SPLASH_KEY));
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Vidéo de lancement plein écran, jouée une fois par session navigateur.
@@ -12,22 +26,23 @@ const MAX_DURATION_MS = 15000;
  * - Fermeture : fin de vidéo, bouton « Passer », erreur de chargement, ou durée max
  */
 export function SplashVideo() {
-  const [state, setState] = useState<"hidden" | "visible" | "fading">("hidden");
+  const [state, setState] = useState<"hidden" | "visible" | "fading">(() =>
+    alreadySeen() ? "hidden" : "visible",
+  );
   const [needTapToPlay, setNeedTapToPlay] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const dismiss = useCallback(() => setState("fading"), []);
 
-  // Une seule fois par session (nouvel onglet / relance PWA = nouveau lancement)
+  // Une seule fois par session : marque le splash comme vu quand il s'affiche
   useEffect(() => {
+    if (state !== "visible") return;
     try {
-      if (sessionStorage.getItem(SPLASH_KEY)) return;
       sessionStorage.setItem(SPLASH_KEY, "1");
     } catch {
-      /* sessionStorage indisponible : on joue quand même */
+      /* sessionStorage indisponible : sans conséquence */
     }
-    setState("visible");
-  }, []);
+  }, [state]);
 
   // Retire le nœud du DOM une fois le fondu terminé
   const handleTransitionEnd = () => {
