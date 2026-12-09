@@ -1,18 +1,23 @@
 "use client";
 
-import React from "react";
-import { 
-  Sun, 
-  Moon, 
-  Laptop, 
-  Palette, 
-  Sliders, 
-  Check, 
-  ShieldCheck, 
-  Contrast
+import React, { useSyncExternalStore } from "react";
+import {
+  Sun,
+  Moon,
+  Laptop,
+  Palette,
+  Sliders,
+  Check,
+  ShieldCheck,
+  Contrast,
+  Clapperboard,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useCyberTheme, CYBER_THEMES, CyberThemeId } from "@/components/CyberThemeProvider";
+import {
+  useCyberTheme,
+  CYBER_THEMES,
+  CyberThemeId,
+} from "@/components/CyberThemeProvider";
 import { toast } from "sonner";
 import Link from "next/link";
 import { NotificationSettingsCard } from "@/components/NotificationSettingsCard";
@@ -25,8 +30,47 @@ interface ParametresClientProps {
   };
 }
 
+const SPLASH_PREF_KEY = "stockelec_splash_enabled";
+const SPLASH_CHANGE_EVENT = "stockelec-splash-change";
+
+/** Lecture de la préférence splash côté client (défaut : activée). */
+const readSplashPref = () => {
+  try {
+    return localStorage.getItem(SPLASH_PREF_KEY) !== "0";
+  } catch {
+    return true;
+  }
+};
+
+const subscribeSplashPref = (callback: () => void) => {
+  window.addEventListener(SPLASH_CHANGE_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SPLASH_CHANGE_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+};
+
 export function ParametresClient({ user }: ParametresClientProps) {
   const { theme, setTheme } = useTheme();
+  const splashEnabled = useSyncExternalStore(
+    subscribeSplashPref,
+    readSplashPref,
+    () => true,
+  );
+
+  const handleSplashToggle = () => {
+    const next = !splashEnabled;
+    try {
+      localStorage.setItem(SPLASH_PREF_KEY, next ? "1" : "0");
+    } catch {
+      /* sans conséquence */
+    }
+    window.dispatchEvent(new Event(SPLASH_CHANGE_EVENT));
+    toast.success(
+      next ? "Vidéo de lancement activée" : "Vidéo de lancement désactivée",
+    );
+  };
   const {
     cyberTheme,
     setCyberTheme,
@@ -34,17 +78,19 @@ export function ParametresClient({ user }: ParametresClientProps) {
     setContrastHigh,
     setIsSettingsOpen,
     currentThemeConfig,
-    mounted
+    mounted,
   } = useCyberTheme();
 
   const handleThemeChange = (newTheme: string) => {
     setTheme(newTheme);
-    toast.success(`Affichage basculé en mode ${newTheme === "dark" ? "Sombre" : newTheme === "light" ? "Clair" : "Automatique"}`);
+    toast.success(
+      `Affichage basculé en mode ${newTheme === "dark" ? "Sombre" : newTheme === "light" ? "Clair" : "Automatique"}`,
+    );
   };
 
   const handleCyberThemeChange = (themeId: CyberThemeId) => {
     setCyberTheme(themeId);
-    const selected = CYBER_THEMES.find(t => t.id === themeId);
+    const selected = CYBER_THEMES.find((t) => t.id === themeId);
     toast.success(`Finition appliquée : ${selected?.name || themeId}`);
   };
 
@@ -57,7 +103,7 @@ export function ParametresClient({ user }: ParametresClientProps) {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
               Préférences & Finitions
             </h1>
-            <span 
+            <span
               className="text-xs font-semibold px-2.5 py-0.5 rounded-full text-white shadow-2xs"
               style={{ backgroundColor: currentThemeConfig.colorHex }}
             >
@@ -65,7 +111,8 @@ export function ParametresClient({ user }: ParametresClientProps) {
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Personnalisez l'ambiance lumineuse, les finitions exclusives et le confort visuel de StockElec.
+            Personnalisez l'ambiance lumineuse, les finitions exclusives et le
+            confort visuel de StockElec.
           </p>
         </div>
 
@@ -91,7 +138,19 @@ export function ParametresClient({ user }: ParametresClientProps) {
             </p>
           </div>
           <span className="text-xs text-slate-400 dark:text-slate-500">
-            Actuel : <span suppressHydrationWarning className="font-semibold text-slate-900 dark:text-white">{mounted ? (theme === "dark" ? "Sombre" : theme === "light" ? "Clair" : "Automatique") : "Automatique"}</span>
+            Actuel :{" "}
+            <span
+              suppressHydrationWarning
+              className="font-semibold text-slate-900 dark:text-white"
+            >
+              {mounted
+                ? theme === "dark"
+                  ? "Sombre"
+                  : theme === "light"
+                    ? "Clair"
+                    : "Automatique"
+                : "Automatique"}
+            </span>
           </span>
         </div>
 
@@ -117,9 +176,12 @@ export function ParametresClient({ user }: ParametresClientProps) {
               )}
             </div>
             <div>
-              <p className="font-semibold text-slate-900 dark:text-white text-sm">Mode Clair</p>
+              <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                Mode Clair
+              </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Fond blanc pur et contrasté, lisibilité maximale en plein soleil et extérieur.
+                Fond blanc pur et contrasté, lisibilité maximale en plein soleil
+                et extérieur.
               </p>
             </div>
           </button>
@@ -145,9 +207,12 @@ export function ParametresClient({ user }: ParametresClientProps) {
               )}
             </div>
             <div>
-              <p className="font-semibold text-slate-900 dark:text-white text-sm">Mode Sombre</p>
+              <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                Mode Sombre
+              </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Fond obsidienne feutré et mat, repos visuel d'exception et élégance sobre.
+                Fond obsidienne feutré et mat, repos visuel d'exception et
+                élégance sobre.
               </p>
             </div>
           </button>
@@ -173,9 +238,12 @@ export function ParametresClient({ user }: ParametresClientProps) {
               )}
             </div>
             <div>
-              <p className="font-semibold text-slate-900 dark:text-white text-sm">Synchronisation Système</p>
+              <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                Synchronisation Système
+              </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Bascule automatiquement selon l'horaire et les préférences de votre appareil.
+                Bascule automatiquement selon l'horaire et les préférences de
+                votre appareil.
               </p>
             </div>
           </button>
@@ -190,7 +258,8 @@ export function ParametresClient({ user }: ParametresClientProps) {
               Finitions & Nuances Nobles
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Choisissez l'harmonie de couleur appliquée aux boutons, indicateurs et sélections.
+              Choisissez l'harmonie de couleur appliquée aux boutons,
+              indicateurs et sélections.
             </p>
           </div>
           <span className="text-xs text-slate-400 dark:text-slate-500">
@@ -243,12 +312,12 @@ export function ParametresClient({ user }: ParametresClientProps) {
                 {/* Échantillon visuel */}
                 <div className="pt-2 flex items-center justify-between border-t border-slate-100 dark:border-white/[0.06]">
                   <div className="flex items-center gap-1.5">
-                    <div 
-                      className="h-2 w-5 rounded-full" 
+                    <div
+                      className="h-2 w-5 rounded-full"
                       style={{ backgroundColor: themeOption.colorHex }}
                     />
-                    <div 
-                      className="h-2 w-2 rounded-full opacity-50" 
+                    <div
+                      className="h-2 w-2 rounded-full opacity-50"
                       style={{ backgroundColor: themeOption.colorHex }}
                     />
                   </div>
@@ -294,10 +363,16 @@ export function ParametresClient({ user }: ParametresClientProps) {
               type="button"
               onClick={() => {
                 setContrastHigh(!contrastHigh);
-                toast.success(contrastHigh ? "Contraste standard rétabli" : "Contraste renforcé activé");
+                toast.success(
+                  contrastHigh
+                    ? "Contraste standard rétabli"
+                    : "Contraste renforcé activé",
+                );
               }}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                contrastHigh ? "bg-slate-900 dark:bg-white" : "bg-slate-200 dark:bg-slate-700"
+                contrastHigh
+                  ? "bg-slate-900 dark:bg-white"
+                  : "bg-slate-200 dark:bg-slate-700"
               }`}
               role="switch"
               aria-checked={contrastHigh}
@@ -305,6 +380,42 @@ export function ParametresClient({ user }: ParametresClientProps) {
               <span
                 className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
                   contrastHigh ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Vidéo de lancement */}
+          <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#111622] flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Clapperboard className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="font-semibold text-slate-900 dark:text-white text-xs">
+                  Vidéo de Lancement
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Introduction animée affichée à l&apos;ouverture de
+                  l&apos;application.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSplashToggle}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
+                splashEnabled
+                  ? "bg-slate-900 dark:bg-white"
+                  : "bg-slate-200 dark:bg-slate-700"
+              }`}
+              role="switch"
+              aria-checked={splashEnabled}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
+                  splashEnabled ? "translate-x-4" : "translate-x-0"
                 }`}
               />
             </button>
@@ -319,7 +430,8 @@ export function ParametresClient({ user }: ParametresClientProps) {
             Alertes & Notifications Push
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Configurez les alertes directes sur votre smartphone ou votre poste de travail.
+            Configurez les alertes directes sur votre smartphone ou votre poste
+            de travail.
           </p>
         </div>
 
@@ -330,30 +442,56 @@ export function ParametresClient({ user }: ParametresClientProps) {
       <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] text-xs">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div>
-            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">Logiciel</p>
-            <p className="font-semibold text-slate-900 dark:text-white mt-0.5">StockElec Entreprise</p>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">v2.6 Professionnel</p>
+            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">
+              Logiciel
+            </p>
+            <p className="font-semibold text-slate-900 dark:text-white mt-0.5">
+              StockElec Entreprise
+            </p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              v2.6 Professionnel
+            </p>
           </div>
           <div>
-            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">Session</p>
-            <p className="font-semibold text-slate-900 dark:text-white mt-0.5">{user.username}</p>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">{user.role}</p>
+            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">
+              Session
+            </p>
+            <p className="font-semibold text-slate-900 dark:text-white mt-0.5">
+              {user.username}
+            </p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              {user.role}
+            </p>
           </div>
           <div>
-            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">Sécurité</p>
+            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">
+              Sécurité
+            </p>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <p className="font-semibold text-emerald-600 dark:text-emerald-400">Authentifiée</p>
+              <p className="font-semibold text-emerald-600 dark:text-emerald-400">
+                Authentifiée
+              </p>
             </div>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">Contrôle d'accès RBAC</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              Contrôle d'accès RBAC
+            </p>
           </div>
           <div>
-            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">Ressources</p>
+            <p className="text-slate-400 dark:text-slate-500 font-medium text-[11px]">
+              Ressources
+            </p>
             <div className="flex items-center gap-3 mt-1">
-              <Link href="/guide" className="text-blue-600 dark:text-blue-400 hover:underline">
+              <Link
+                href="/guide"
+                className="text-blue-600 dark:text-blue-400 hover:underline"
+              >
                 Documentation
               </Link>
-              <Link href="/journal" className="text-blue-600 dark:text-blue-400 hover:underline">
+              <Link
+                href="/journal"
+                className="text-blue-600 dark:text-blue-400 hover:underline"
+              >
                 Journal
               </Link>
             </div>

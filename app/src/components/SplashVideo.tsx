@@ -10,6 +10,16 @@ const forcePlay = () =>
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).has("intro");
 
+/** Splash désactivé par l'utilisateur dans Paramètres ? */
+const SPLASH_PREF_KEY = "stockelec_splash_enabled";
+const splashDisabled = () => {
+  try {
+    return !forcePlay() && localStorage.getItem(SPLASH_PREF_KEY) === "0";
+  } catch {
+    return false;
+  }
+};
+
 /** Splash déjà vu cette session ? (lu une fois, au montage) */
 const alreadySeen = () => {
   try {
@@ -18,6 +28,9 @@ const alreadySeen = () => {
     return false;
   }
 };
+
+/** Décision initiale : masquer si désactivé OU déjà vu. */
+const shouldSkip = () => splashDisabled() || alreadySeen();
 
 /**
  * Vidéo de lancement plein écran, jouée une fois par session navigateur.
