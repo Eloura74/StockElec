@@ -51,7 +51,7 @@ export function SplashVideo() {
 
   const tryPlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !video.paused) return;
     // React n'applique pas toujours muted/playsInline au DOM : on force
     video.muted = true;
     video.defaultMuted = true;
@@ -64,10 +64,34 @@ export function SplashVideo() {
 
   useEffect(() => {
     if (state !== "visible") return;
+
+    const video = videoRef.current;
     tryPlay();
+
+    // Retente quand la vidéo est prête (play() peut être rejeté si appelé trop tôt)
+    const onReady = () => tryPlay();
+    video?.addEventListener("loadeddata", onReady);
+    video?.addEventListener("canplay", onReady);
+
+    // iOS/Android exigent parfois un geste : le PREMIER touch n'importe où
+    // lance la vidéo (pas besoin de viser un bouton précis)
+    const onFirstTouch = () => {
+      if (video && !video.paused) return;
+      tryPlay();
+    };
+    document.addEventListener("pointerdown", onFirstTouch);
+    document.addEventListener("touchstart", onFirstTouch);
+
     // Sécurité : ne jamais rester bloqué sur l'écran de lancement
     const timer = setTimeout(dismiss, MAX_DURATION_MS);
-    return () => clearTimeout(timer);
+
+    return () => {
+      clearTimeout(timer);
+      video?.removeEventListener("loadeddata", onReady);
+      video?.removeEventListener("canplay", onReady);
+      document.removeEventListener("pointerdown", onFirstTouch);
+      document.removeEventListener("touchstart", onFirstTouch);
+    };
   }, [state, tryPlay, dismiss]);
 
   if (state === "hidden") return null;
