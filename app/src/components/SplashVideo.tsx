@@ -59,7 +59,11 @@ export function SplashVideo() {
     video
       .play()
       .then(() => setNeedTapToPlay(false))
-      .catch(() => setNeedTapToPlay(true));
+      .catch(() => {
+        // N'affiche le badge que si la vidéo est réellement en pause
+        // (AbortError dev peut survenir pendant que la lecture démarre)
+        if (video.paused) setNeedTapToPlay(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -72,6 +76,11 @@ export function SplashVideo() {
     const onReady = () => tryPlay();
     video?.addEventListener("loadeddata", onReady);
     video?.addEventListener("canplay", onReady);
+
+    // Retries temporisés : certains navigateurs mobiles rejettent play()
+    // appelé immédiatement après l'hydratation
+    const retry1 = setTimeout(tryPlay, 300);
+    const retry2 = setTimeout(tryPlay, 1000);
 
     // iOS/Android exigent parfois un geste : le PREMIER touch n'importe où
     // lance la vidéo (pas besoin de viser un bouton précis)
@@ -87,6 +96,8 @@ export function SplashVideo() {
 
     return () => {
       clearTimeout(timer);
+      clearTimeout(retry1);
+      clearTimeout(retry2);
       video?.removeEventListener("loadeddata", onReady);
       video?.removeEventListener("canplay", onReady);
       document.removeEventListener("pointerdown", onFirstTouch);
@@ -116,6 +127,7 @@ export function SplashVideo() {
         {...{ "webkit-playsinline": "true" }}
         onEnded={dismiss}
         onError={dismiss}
+        onPlaying={() => setNeedTapToPlay(false)}
         className="h-full w-full object-contain"
       />
 
