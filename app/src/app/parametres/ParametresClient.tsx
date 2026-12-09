@@ -53,6 +53,7 @@ const subscribeSplashPref = (callback: () => void) => {
 
 export function ParametresClient({ user }: ParametresClientProps) {
   const { theme, setTheme } = useTheme();
+  const isGerant = user.role === "GERANT";
   const splashEnabled = useSyncExternalStore(
     subscribeSplashPref,
     readSplashPref,
@@ -343,47 +344,49 @@ export function ParametresClient({ user }: ParametresClientProps) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {/* Contraste renforcé */}
-          <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                <Contrast className="h-4 w-4" />
+          {/* Contraste renforcé (gérant uniquement) */}
+          {isGerant && (
+            <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <Contrast className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white text-xs">
+                    Contraste Renforcé
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Contours plus nets et contrastes accentués pour l'extérieur.
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="font-semibold text-slate-900 dark:text-white text-xs">
-                  Contraste Renforcé
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Contours plus nets et contrastes accentués pour l'extérieur.
-                </p>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setContrastHigh(!contrastHigh);
-                toast.success(
+              <button
+                type="button"
+                onClick={() => {
+                  setContrastHigh(!contrastHigh);
+                  toast.success(
+                    contrastHigh
+                      ? "Contraste standard rétabli"
+                      : "Contraste renforcé activé",
+                  );
+                }}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
                   contrastHigh
-                    ? "Contraste standard rétabli"
-                    : "Contraste renforcé activé",
-                );
-              }}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                contrastHigh
-                  ? "bg-slate-900 dark:bg-white"
-                  : "bg-slate-200 dark:bg-slate-700"
-              }`}
-              role="switch"
-              aria-checked={contrastHigh}
-            >
-              <span
-                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
-                  contrastHigh ? "translate-x-4" : "translate-x-0"
+                    ? "bg-slate-900 dark:bg-white"
+                    : "bg-slate-200 dark:bg-slate-700"
                 }`}
-              />
-            </button>
-          </div>
+                role="switch"
+                aria-checked={contrastHigh}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-950 shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    contrastHigh ? "translate-x-4" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           {/* Vidéo de lancement */}
           <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#111622] flex items-center justify-between gap-4">
@@ -423,20 +426,22 @@ export function ParametresClient({ user }: ParametresClientProps) {
         </div>
       </div>
 
-      {/* SECTION 4 : NOTIFICATIONS PWA */}
-      <div className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold tracking-wide text-slate-900 dark:text-white">
-            Alertes & Notifications Push
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Configurez les alertes directes sur votre smartphone ou votre poste
-            de travail.
-          </p>
-        </div>
+      {/* SECTION 4 : NOTIFICATIONS PWA (gérant uniquement) */}
+      {isGerant && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-900 dark:text-white">
+              Alertes & Notifications Push
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Configurez les alertes directes sur votre smartphone ou votre
+              poste de travail.
+            </p>
+          </div>
 
-        <NotificationSettingsCard />
-      </div>
+          <NotificationSettingsCard />
+        </div>
+      )}
 
       {/* SECTION 5 : SYSTÈME & INFOS */}
       <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] text-xs">
@@ -488,12 +493,14 @@ export function ParametresClient({ user }: ParametresClientProps) {
               >
                 Documentation
               </Link>
-              <Link
-                href="/journal"
-                className="text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                Journal
-              </Link>
+              {isGerant && (
+                <Link
+                  href="/journal"
+                  className="text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Journal
+                </Link>
+              )}
             </div>
           </div>
         </div>

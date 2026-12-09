@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { DepartMatinClient } from "./DepartMatinClient";
-import { LogOut, Home } from "lucide-react";
+import { LogOut, Home, Settings } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getOutillages } from "@/app/actions/outillage";
@@ -131,6 +131,13 @@ export default async function DepartMatinPage() {
               <span className="hidden sm:inline">Tableau de bord</span>
             </Link>
           )}
+          <Link
+            href="/parametres"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-all"
+            title="Paramètres"
+          >
+            <Settings className="w-5 h-5" />
+          </Link>
           <ThemeToggle />
           <form action={logout}>
             <button
