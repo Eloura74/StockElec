@@ -1,49 +1,45 @@
-'use server'
+"use server";
 
-import prisma from '@/lib/prisma'
-import { ImapFlow } from 'imapflow'
-import { revalidatePath } from 'next/cache'
-import { simpleParser } from 'mailparser'
-import { parseInvoiceWithGemini } from '@/lib/gemini-factures'
-import { saveFactureAndCheckPrices } from './factures'
-import { getSession } from '@/lib/auth'
+import prisma from "@/lib/prisma";
+import { ImapFlow } from "imapflow";
+import { revalidatePath } from "next/cache";
+import { requireGerant } from "@/lib/authz";
+import { synchroniserBoiteMail } from "@/lib/mail-sync";
 
 export async function getConfigMail() {
   try {
-    const session = await getSession()
-    if (!session) return null
+    await requireGerant();
 
-    const config = await prisma.configMail.findFirst()
+    const config = await prisma.configMail.findFirst();
     if (!config) {
       return {
-        imapHost: process.env.IMAP_HOST || 'imap.gmail.com',
-        imapPort: parseInt(process.env.IMAP_PORT || '993', 10),
-        imapUser: process.env.IMAP_USER || '',
-        imapPassword: process.env.IMAP_PASSWORD || '',
-        nomBoite: 'Boîte Factures',
-        derniereSynchro: null
-      }
+        imapHost: process.env.IMAP_HOST || "imap.gmail.com",
+        imapPort: parseInt(process.env.IMAP_PORT || "993", 10),
+        imapUser: process.env.IMAP_USER || "",
+        imapPassword: process.env.IMAP_PASSWORD || "",
+        nomBoite: "Boîte Factures",
+        derniereSynchro: null,
+      };
     }
-    return config
+    return config;
   } catch (error) {
-    console.error("Erreur getConfigMail:", error)
-    return null
+    console.error("Erreur getConfigMail:", error);
+    return null;
   }
 }
 
 export async function saveConfigMail(data: {
-  imapHost: string
-  imapPort: number
-  imapUser: string
-  imapPassword?: string
-  nomBoite?: string
+  imapHost: string;
+  imapPort: number;
+  imapUser: string;
+  imapPassword?: string;
+  nomBoite?: string;
 }) {
   try {
-    const session = await getSession()
-    if (!session) return { success: false, error: "Non autorisé." }
+    await requireGerant();
 
-    const existing = await prisma.configMail.findFirst()
-    
+    const existing = await prisma.configMail.findFirst();
+
     if (existing) {
       const updated = await prisma.configMail.update({
         where: { id: existing.id },
@@ -52,50 +48,56 @@ export async function saveConfigMail(data: {
           imapPort: Number(data.imapPort) || 993,
           imapUser: data.imapUser.trim(),
           ...(data.imapPassword ? { imapPassword: data.imapPassword } : {}),
-          nomBoite: data.nomBoite || 'Boîte Factures',
-        }
-      })
-      revalidatePath('/fournisseurs')
-      return { success: true, config: updated }
+          nomBoite: data.nomBoite || "Boîte Factures",
+        },
+      });
+      revalidatePath("/fournisseurs");
+      return { success: true, config: updated };
     } else {
       const created = await prisma.configMail.create({
         data: {
-          id: 'default',
+          id: "default",
           imapHost: data.imapHost.trim(),
           imapPort: Number(data.imapPort) || 993,
           imapUser: data.imapUser.trim(),
-          imapPassword: data.imapPassword || '',
-          nomBoite: data.nomBoite || 'Boîte Factures',
-        }
-      })
-      revalidatePath('/fournisseurs')
-      return { success: true, config: created }
+          imapPassword: data.imapPassword || "",
+          nomBoite: data.nomBoite || "Boîte Factures",
+        },
+      });
+      revalidatePath("/fournisseurs");
+      return { success: true, config: created };
     }
   } catch (error: any) {
-    console.error("Erreur saveConfigMail:", error)
-    return { success: false, error: error?.message || "Erreur lors de la sauvegarde" }
+    console.error("Erreur saveConfigMail:", error);
+    return {
+      success: false,
+      error: error?.message || "Erreur lors de la sauvegarde",
+    };
   }
 }
 
 export async function testConfigMail(data: {
-  imapHost: string
-  imapPort: number
-  imapUser: string
-  imapPassword?: string
+  imapHost: string;
+  imapPort: number;
+  imapUser: string;
+  imapPassword?: string;
 }) {
   try {
-    const session = await getSession()
-    if (!session) return { success: false, error: "Non autorisé." }
+    await requireGerant();
 
     // Si pas de mot de passe fourni, on va chercher celui enregistré en base
-    let passwordToUse = data.imapPassword
+    let passwordToUse = data.imapPassword;
     if (!passwordToUse) {
-      const existing = await prisma.configMail.findFirst()
-      passwordToUse = existing?.imapPassword || process.env.IMAP_PASSWORD || ''
+      const existing = await prisma.configMail.findFirst();
+      passwordToUse = existing?.imapPassword || process.env.IMAP_PASSWORD || "";
     }
 
     if (!data.imapUser || !passwordToUse || !data.imapHost) {
-      return { success: false, error: "Veuillez renseigner le serveur, l'adresse e-mail et le mot de passe." }
+      return {
+        success: false,
+        error:
+          "Veuillez renseigner le serveur, l'adresse e-mail et le mot de passe.",
+      };
     }
 
     const client = new ImapFlow({
@@ -104,152 +106,48 @@ export async function testConfigMail(data: {
       secure: true,
       auth: {
         user: data.imapUser.trim(),
-        pass: passwordToUse
+        pass: passwordToUse,
       },
-      logger: false
-    })
+      logger: false,
+    });
 
-    await client.connect()
-    const lock = await client.getMailboxLock('INBOX')
-    let unreadCount = 0
+    await client.connect();
+    const lock = await client.getMailboxLock("INBOX");
+    let unreadCount = 0;
     try {
-      const status = await client.status('INBOX', { unseen: true, messages: true })
-      unreadCount = status.unseen || 0
+      const status = await client.status("INBOX", {
+        unseen: true,
+        messages: true,
+      });
+      unreadCount = status.unseen || 0;
     } finally {
-      lock.release()
-      await client.logout()
+      lock.release();
+      await client.logout();
     }
 
-    return { 
-      success: true, 
-      message: `Connexion réussie ! Boîte accessible (${unreadCount} e-mail(s) non lu(s) disponible(s)).` 
-    }
+    return {
+      success: true,
+      message: `Connexion réussie ! Boîte accessible (${unreadCount} e-mail(s) non lu(s) disponible(s)).`,
+    };
   } catch (error: any) {
-    console.error("Erreur test IMAP:", error)
-    let msg = error?.message || "Erreur de connexion inconnue"
-    if (msg.includes("Invalid credentials") || msg.includes("Authentication failed")) {
-      msg = "Identifiant ou mot de passe incorrect. Pour Gmail ou Outlook, pensez à utiliser un 'Mot de passe d'application'."
+    console.error("Erreur test IMAP:", error);
+    let msg = error?.message || "Erreur de connexion inconnue";
+    if (
+      msg.includes("Invalid credentials") ||
+      msg.includes("Authentication failed")
+    ) {
+      msg =
+        "Identifiant ou mot de passe incorrect. Pour Gmail ou Outlook, pensez à utiliser un 'Mot de passe d'application'.";
     }
-    return { success: false, error: msg }
+    return { success: false, error: msg };
   }
 }
 
-export async function syncMailboxNow(options?: { isCron?: boolean }) {
+export async function syncMailboxNow() {
   try {
-    if (!options?.isCron) {
-      const session = await getSession()
-      if (!session) return { success: false, error: "Non autorisé." }
-    }
-
-    const config = await prisma.configMail.findFirst()
-    
-    const host = config?.imapHost || process.env.IMAP_HOST
-    const port = config?.imapPort || parseInt(process.env.IMAP_PORT || '993', 10)
-    const user = config?.imapUser || process.env.IMAP_USER
-    const pass = config?.imapPassword || process.env.IMAP_PASSWORD
-
-    if (!host || !user || !pass) {
-      return { success: false, error: "Configuration e-mail non renseignée. Veuillez cliquer sur 'Paramètres E-mail'." }
-    }
-
-    const client = new ImapFlow({
-      host: host.trim(),
-      port: Number(port) || 993,
-      secure: true,
-      auth: {
-        user: user.trim(),
-        pass: pass
-      },
-      logger: false
-    })
-
-    await client.connect()
-    const lock = await client.getMailboxLock('INBOX')
-    let processedCount = 0
-    const importedInvoices: string[] = []
-
-    try {
-      const messages = client.fetch({ seen: false }, { source: true, uid: true })
-
-      for await (const message of messages) {
-        try {
-          if (!message.source) continue
-          const parsedMail = await simpleParser(message.source as Buffer)
-          const pdfAttachment = parsedMail.attachments?.find((att: any) => att.contentType === 'application/pdf')
-
-          if (pdfAttachment && pdfAttachment.content) {
-            let parsed;
-            try {
-              const base64Data = (pdfAttachment.content as Buffer).toString('base64');
-              const mimeType = pdfAttachment.contentType || 'application/pdf';
-              parsed = await parseInvoiceWithGemini(base64Data, mimeType);
-            } catch (err) {
-              console.error("[Email Sync] Erreur lors de l'analyse IA de la pièce jointe:", err);
-              continue;
-            }
-            if (parsed.fournisseur && parsed.numeroFacture && Array.isArray(parsed.lignes) && parsed.lignes.length > 0) {
-              const fournisseur = parsed.fournisseur.trim()
-              const numeroFacture = parsed.numeroFacture.trim()
-
-              // Anti-doublon
-              const existing = await prisma.factureFournisseur.findFirst({
-                where: { fournisseur, numeroFacture }
-              })
-
-              if (!existing) {
-                const items = parsed.lignes.map((l: any) => ({
-                  ...l,
-                  originalReference: l.reference,
-                  chantier: l.chantier || 'STOCK',
-                  id: Math.random().toString(36).substring(7)
-                }))
-
-                await saveFactureAndCheckPrices(fournisseur, numeroFacture, items, {
-                  totalHT: parsed.totalHT || null,
-                  totalTVA: parsed.totalTVA || null,
-                  totalTTC: parsed.totalTTC || null,
-                  dateEcheance: parsed.dateEcheance || null,
-                  modePaiement: parsed.modePaiement || null,
-                  dateFacture: parsed.dateFacture || null
-                })
-
-                importedInvoices.push(`${fournisseur} (${numeroFacture})`)
-                processedCount++
-              }
-            }
-          }
-
-          // Marquer comme lu
-          await client.messageFlagsAdd({ uid: message.uid }, ['\\Seen'], { uid: true })
-        } catch (msgErr) {
-          console.error("Erreur sur message UID:", msgErr)
-        }
-      }
-    } finally {
-      lock.release()
-      await client.logout()
-    }
-
-    // Mise à jour de la date de dernière synchro
-    if (config) {
-      await prisma.configMail.update({
-        where: { id: config.id },
-        data: { derniereSynchro: new Date() }
-      })
-    }
-
-    revalidatePath('/fournisseurs')
-
-    return { 
-      success: true, 
-      processed: processedCount,
-      importedInvoices,
-      message: processedCount > 0 
-        ? `${processedCount} nouvelle(s) facture(s) importée(s) et contrôlée(s) avec succès !`
-        : "Aucune nouvelle facture PDF trouvée dans les e-mails non lus."
-    }
-  } catch (error: any) {
-    console.error("Erreur syncMailboxNow:", error)
-    return { success: false, error: error?.message || "Erreur de relève de boîte mail" }
+    await requireGerant();
+  } catch {
+    return { success: false as const, error: "Non autorisé." };
   }
+  return synchroniserBoiteMail();
 }

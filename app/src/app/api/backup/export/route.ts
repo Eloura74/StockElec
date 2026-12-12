@@ -1,14 +1,17 @@
-import { NextResponse } from 'next/server'
-import { getSession } from '@/lib/auth'
-import prisma from '@/lib/prisma'
+import { NextResponse } from "next/server";
+import { optionalGerant } from "@/lib/authz";
+import prisma from "@/lib/prisma";
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await getSession()
-    if (!session || session.role !== 'GERANT') {
-      return NextResponse.json({ error: 'Accès réservé au gérant' }, { status: 403 })
+    const session = await optionalGerant();
+    if (!session || session.role !== "GERANT") {
+      return NextResponse.json(
+        { error: "Accès réservé au gérant" },
+        { status: 403 },
+      );
     }
 
     const [
@@ -21,7 +24,7 @@ export async function GET() {
       articles,
       mouvements,
       configMail,
-      aliases
+      aliases,
     ] = await Promise.all([
       prisma.user.findMany(),
       prisma.factureFournisseur.findMany(),
@@ -33,13 +36,13 @@ export async function GET() {
       prisma.mouvement.findMany(),
       prisma.configMail.findMany(),
       prisma.referenceAlias.findMany(),
-    ])
+    ]);
 
-    const dateStr = new Date().toISOString().slice(0, 10)
+    const dateStr = new Date().toISOString().slice(0, 10);
     const payload = {
       metadata: {
         date: new Date().toISOString(),
-        version: '1.0',
+        version: "1.0",
         exporter: session.username,
         counts: {
           users: users.length,
@@ -51,8 +54,8 @@ export async function GET() {
           articles: articles.length,
           mouvements: mouvements.length,
           configMail: configMail.length,
-          aliases: aliases.length
-        }
+          aliases: aliases.length,
+        },
       },
       tables: {
         users,
@@ -64,21 +67,21 @@ export async function GET() {
         articles,
         mouvements,
         configMail,
-        aliases
-      }
-    }
+        aliases,
+      },
+    };
 
-    const jsonString = JSON.stringify(payload, null, 2)
+    const jsonString = JSON.stringify(payload, null, 2);
 
     return new NextResponse(jsonString, {
       status: 200,
       headers: {
-        'Content-Type': 'application/json',
-        'Content-Disposition': `attachment; filename="stockpro-backup-${dateStr}.json"`
-      }
-    })
+        "Content-Type": "application/json",
+        "Content-Disposition": `attachment; filename="stockpro-backup-${dateStr}.json"`,
+      },
+    });
   } catch (err: any) {
-    console.error('Erreur export backup:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error("Erreur export backup:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

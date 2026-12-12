@@ -1,36 +1,48 @@
-"use client"
+"use client";
 
-import { useState } from 'react'
-import { Lock, User, Zap, ArrowRight, ShieldCheck, Loader2 } from 'lucide-react'
-import Link from 'next/link'
-import { login } from '@/app/actions/auth'
-import { ThemeToggle } from '@/components/ThemeToggle'
+import { useEffect, useState } from "react";
+import {
+  Lock,
+  User,
+  Zap,
+  ArrowRight,
+  ShieldCheck,
+  Loader2,
+} from "lucide-react";
+import Link from "next/link";
+import { login } from "@/app/actions/auth";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { purgeLocalSessionData } from "@/lib/offline-sync";
 
 export default function LoginPage() {
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, setIsPending] = useState(false)
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
+
+  useEffect(() => {
+    void purgeLocalSessionData();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setIsPending(true)
-    setError(null)
-    const formData = new FormData(e.currentTarget)
-    const res = await login(formData)
+    e.preventDefault();
+    setIsPending(true);
+    setError(null);
+    const formData = new FormData(e.currentTarget);
+    const res = await login(formData);
     if (res?.error) {
-      setError(res.error)
-      setIsPending(false)
+      setError(res.error);
+      setIsPending(false);
     }
-  }
+  };
 
   return (
     <div className="min-h-dvh flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative bg-slate-900 selection:bg-blue-600/15 selection:text-blue-200 overflow-hidden">
       {/* Fond d'écran CédricElec haute définition avec filtre sombre & verre dépoli */}
-      <div 
+      <div
         className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-30 dark:opacity-45 pointer-events-none"
         style={{ backgroundImage: `url('/images/cedricelec_bg.jpg')` }}
       />
       <div className="absolute inset-0 bg-slate-950/75 dark:bg-[#070b12]/80 backdrop-blur-[2px] pointer-events-none" />
-      
+
       {/* Sélecteur de mode en haut à droite */}
       <div className="absolute top-5 right-5 z-20 flex items-center gap-2">
         <ThemeToggle variant="segmented" />
@@ -39,10 +51,10 @@ export default function LoginPage() {
       <div className="relative z-10 sm:mx-auto sm:w-full sm:max-w-md text-center">
         {/* Logo CédricElec Prestige */}
         <div className="inline-flex items-center justify-center h-16 w-16 rounded-2xl overflow-hidden ring-2 ring-white/15 shadow-xl mx-auto mb-4 bg-slate-900">
-          <img 
-            src="/images/cedricelec_badge.jpg" 
-            alt="CédricElec" 
-            className="h-full w-full object-cover" 
+          <img
+            src="/images/cedricelec_badge.jpg"
+            alt="CédricElec"
+            className="h-full w-full object-cover"
           />
         </div>
 
@@ -60,7 +72,7 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
+      <div className="relative z-10 mt-7 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="rounded-2xl p-6 sm:p-8 border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] shadow-xl dark:shadow-[0_4px_30px_rgba(0,0,0,0.4)]">
           <form className="space-y-4.5" onSubmit={handleSubmit}>
             {error && (
@@ -94,7 +106,7 @@ export default function LoginPage() {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Mot de passe
                 </label>
-                <Link 
+                <Link
                   href="/mot-de-passe-oublie"
                   className="text-xs text-blue-600 dark:text-blue-400 hover:underline transition-colors"
                 >
@@ -119,7 +131,8 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isPending}
-              className="w-full mt-2 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white dark:text-slate-950 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 shadow-sm disabled:opacity-60 active:scale-[0.99] transition-all cursor-pointer"
+              aria-busy={isPending}
+              className="w-full mt-2 flex min-h-11 items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 shadow-md shadow-blue-900/20 ring-1 ring-inset ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 active:scale-[0.99] disabled:cursor-wait disabled:bg-slate-600 dark:disabled:bg-slate-600 disabled:shadow-none transition-colors cursor-pointer"
             >
               {isPending ? (
                 <>
@@ -144,5 +157,5 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
