@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { analyserDocument } from "@/lib/documents/moteur";
+import { enregistrerEmpreintesDocument } from "@/lib/document-receipt-guard";
 import type { ArticleMinimal } from "@/lib/article-matching";
 
 export const runtime = "nodejs";
@@ -107,6 +108,13 @@ export async function POST(req: Request) {
       mime: fichier.type,
       catalogue,
     });
+
+    // Anti-doublon : les lignes d'un bon de livraison analysé ne pourront pas
+    // être réceptionnées en stock (garde-fou mémoire — voir
+    // lib/document-receipt-guard.ts). Aucune écriture en base.
+    if (resultat?.extraction?.type === "BON_LIVRAISON") {
+      enregistrerEmpreintesDocument(resultat.extraction.lignes ?? []);
+    }
 
     return NextResponse.json(
       {

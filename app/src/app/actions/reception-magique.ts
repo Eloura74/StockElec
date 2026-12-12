@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { lignesCorrespondentADocumentAnalyse } from "@/lib/document-receipt-guard";
 import { revalidatePath } from "next/cache";
 
 export type ReceptionItem = {
@@ -51,13 +52,15 @@ export async function validerReceptionMagique(
     // analysé ne peuvent PAS entrer en stock tant qu'aucun rapprochement fiable
     // BL ↔ facture n'existe dans le schéma original (risque de double entrée du
     // même matériel : réception BL + import de la facture mensuelle correspondante).
-    // Le parcours Excel/CSV historique (sans options.sourceDocument) est inchangé.
-    if (options?.sourceDocument) {
+    // Le parcours Excel/CSV historique est inchangé. Frontière serveur : le flag
+    // client ET les empreintes des lignes extraites d'un document (registre
+    // mémoire lib/document-receipt-guard.ts) bloquent l'entrée en stock.
+    if (options?.sourceDocument || lignesCorrespondentADocumentAnalyse(items)) {
       return {
         success: false,
         blocked: true,
         error:
-          "Entrée en stock bloquée pour les lignes extraites d'un document : sans rapprochement BL ↔ facture, elles risqueraient d'être comptabilisées deux fois. Recopiez les lignes corrigées dans un fichier Excel/CSV ou saisissez-les manuellement.",
+          "Entrée en stock bloquée pour les lignes extraites d'un document : sans rapprochement BL ↔ facture, elles risqueraient d'être comptabilisées deux fois. Saisissez les lignes réellement reçues manuellement.",
       };
     }
 

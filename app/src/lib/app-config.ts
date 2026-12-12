@@ -8,15 +8,22 @@
 export const SESSION_COOKIE = "session";
 
 /**
- * Secret de signature JWT.
- * RÉSOLUTION INCHANGÉE : JWT_SECRET en environnement si présent, sinon la clé
- * historique de l'application. Ne pas retirer le repli sans prévoir la
- * rotation : une nouvelle clé invaliderait toutes les sessions actives.
- * TODO sécurité : provisionner JWT_SECRET dans les variables Vercel puis
- * retirer le repli lors d'une fenêtre de maintenance acceptée.
+ * Secret de signature JWT — OBLIGATOIRE via variable d'environnement.
+ * Plus aucun repli codé en dur : sans JWT_SECRET, toute opération de session
+ * lève une erreur explicite. Rotation = voir docs/v22-transfert/NO-DB-CHANGE.md.
  */
 export function getJwtSecret(): string {
-  return process.env.JWT_SECRET || "secret-ultra-securise-quentin-elec-2024";
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    // Plus aucun repli codé en dur : la clé DOIT être provisionnée.
+    // Déploiement : poser JWT_SECRET dans Vercel AVANT la mise en ligne.
+    // Rotation : poser la valeur historique d'abord (sessions conservées),
+    // puis une nouvelle valeur (invalide toutes les sessions → reconnexion).
+    throw new Error(
+      "JWT_SECRET manquant dans l'environnement — configuration requise.",
+    );
+  }
+  return secret;
 }
 
 /**

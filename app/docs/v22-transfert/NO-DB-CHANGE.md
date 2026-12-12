@@ -24,9 +24,14 @@ conservée séparément — rien n'a été fusionné.
 - **Page** `/analyse-doc` : prévisualisation complète (type, fournisseur,
   numéros, dates, motif, HT/TVA/TTC, lignes, correspondances catalogue,
   fiabilité, incertitudes). Rien n'est enregistré.
-- **Réception Magique** : accepte BL PDF/photo → même prévisualisation que
-  l'import Excel → `validerReceptionMagique` existante (gérant, transaction,
-  `Mouvement` "Achat"). Validation explicite obligatoire.
+- **Réception Magique** : accepte BL PDF/photo → lignes pré-remplies
+  **éditables** (désignation, quantité) → **entrée en stock BLOQUÉE côté
+  serveur** pour ce parcours. Double frontière : flag `sourceDocument` ET
+  empreintes des lignes extraites (`lib/document-receipt-guard.ts`, registre
+  mémoire TTL 12 h — indépendant du client, aucune écriture DB). Le parcours
+  Excel/CSV historique est inchangé (gérant, transaction, `Mouvement` "Achat").
+  Limite : registre mémoire de process (non partagé entre instances, reset au
+  redémarrage).
 - **Reconnaissance des avoirs** : extraction du type AVOIR, numéro, facture
   d'origine, motif, montants signés — prévisualisation seule ; la saisie reste
   sur le workflow existant (`updateStatutAvoir`).
@@ -64,12 +69,25 @@ conservée séparément — rien n'a été fusionné.
   (et `GEMINI_API_KEY` existante). Sans activation : mode MANUEL, aucun
   appel réseau. Test réel en attente d'une clé de test dédiée validée.
 
+## Durcissements sécurité appliqués
+
+- **`initAdmin` supprimé** : plus de création automatique de compte ni
+  d'identifiants codés en dur. **PRÉREQUIS DÉPLOIEMENT : vérifier que le
+  compte gérant de production existe réellement en base** — sinon aucun
+  recours automatique ne le recrée (connexion impossible).
+- **`JWT_SECRET` obligatoire** : plus aucun repli codé en dur ; erreur
+  explicite si absent. Rotation : poser d'abord la valeur historique
+  (sessions conservées), puis une nouvelle valeur (invalide toutes les
+  sessions → reconnexion de tous les utilisateurs).
+- **CRON_SECRET** : toujours conditionnel — vérifier sa présence dans
+  Vercel (projet > Settings > Environment Variables, noms seulement),
+  puis durcir `lib/cron-guard` en fail-closed si le secret est posé.
+
 ## Validation (base jetable `stockelec_nodb_*`, données synthétiques)
 
 `tsc` 0 erreur, 37/37 tests unitaires, `next build` OK, smoke HTTP : 23 pages/
 API contrôlées, auth gérant/chef vérifiée, analyse documentaire = 0 écriture
 (comptes de lignes inchangés), diff `pg_dump -s` avant/après **vide**
-(4 lignes d'artefact `\restrict` pg_dump ignorées).
-API contrôlées, auth gérant/chef vérifiée, analyse documentaire = 0 écriture
-(comptes de lignes inchangés), diff `pg_dump -s` avant/après **vide**
-(4 lignes d'artefact `\restrict` pg_dump ignorées).
+(4 lignes d'artefact `\restrict` pg_dump ignorées). Playwright Chromium :
+16/16 — login gérant/chef/KO, logout, persistance, protection, bouton, mobile.
+Garde-fou empreintes : 6/6 unitaires + `blocked:true` en action réelle.
