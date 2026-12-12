@@ -21,12 +21,11 @@ export function getJwtSecret(): string {
 
 /**
  * Analyse documentaire IA (moteur V2, @google/genai).
- * Réutilise la GEMINI_API_KEY déjà configurée (même clé que l'analyse de
- * factures historique) : aucune variable supplémentaire n'est requise.
- * Poser ENABLE_DOCUMENT_AI=false dans l'environnement pour revenir au mode
- * MANUEL (aucun appel à l'API Gemini).
+ * DÉSACTIVÉE PAR DÉFAUT : exige ENABLE_DOCUMENT_AI=true dans l'environnement
+ * (la GEMINI_API_KEY existante n'active rien à elle seule).
+ * Tant que le drapeau n'est pas posé, le moteur reste en mode MANUEL et
+ * n'appelle JAMAIS l'API Gemini — activation réservée à validation explicite.
  */
 export function documentAiEnabled(): boolean {
-  if (process.env.ENABLE_DOCUMENT_AI === "false") return false;
-  return Boolean(process.env.GEMINI_API_KEY);
+  return process.env.ENABLE_DOCUMENT_AI === "true";
 }

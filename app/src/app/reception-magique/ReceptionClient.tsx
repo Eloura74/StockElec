@@ -35,8 +35,10 @@ export function ReceptionClient({
     succes: number;
     inconnus: ReceptionItem[];
   } | null>(null);
-
-  const knownSet = new Set(knownReferences);
+  // true quand les lignes viennent de l'analyse d'un document (BL PDF/photo).
+  // Le serveur refuse alors toute entrée en stock : risque de double comptabilisation
+  // avec l'import de la facture correspondante, sans table de rapprochement.
+  const [sourceDocument, setSourceDocument] = useState(false);
 
   // Analyse documentaire d'un BL (PDF/photo) : mémoire uniquement, aucun enregistrement.
   // Les lignes reconnues alimentent la même prévisualisation que l'import Excel ;
@@ -81,18 +83,19 @@ export function ReceptionClient({
     const serverMatched = await verifierReferencesConnues(
       rawItems.map((i) => i.reference),
     ).catch(() => []);
-    for (const r of serverMatched) knownSet.add(r);
+    const refs = new Set([...knownReferences, ...serverMatched]);
     const parsed: ParsedRow[] = rawItems.map((item) => ({
       ...item,
-      estConnu: knownSet.has(item.reference),
-      selected: knownSet.has(item.reference),
+      estConnu: refs.has(item.reference),
+      selected: refs.has(item.reference),
     }));
     setRows(parsed);
+    setSourceDocument(true);
     const avertissements = extraction.avertissements?.length
       ? ` — ${extraction.avertissements.length} avertissement(s) à relire`
       : "";
     toast.success(
-      `${parsed.length} lignes extraites du BL (fournisseur ${extraction.fournisseur ?? "?"}, n° ${extraction.numero ?? "?"})${avertissements}. Vérifiez avant validation.`,
+      `${parsed.length} lignes extraites du BL (fournisseur ${extraction.fournisseur ?? "?"}, n° ${extraction.numero ?? "?"})${avertissements}. Vérifiez et corrigez les lignes ci-dessous.`,
     );
   };
 
@@ -166,15 +169,16 @@ export function ReceptionClient({
         const serverMatched = await verifierReferencesConnues(
           rawItems.map((i) => i.reference),
         ).catch(() => []);
-        for (const r of serverMatched) knownSet.add(r);
+        const refs = new Set([...knownReferences, ...serverMatched]);
 
         const parsed: ParsedRow[] = rawItems.map((item) => ({
           ...item,
-          estConnu: knownSet.has(item.reference),
-          selected: knownSet.has(item.reference),
+          estConnu: refs.has(item.reference),
+          selected: refs.has(item.reference),
         }));
 
         setRows(parsed);
+        setSourceDocument(false);
       } catch {
         toast.error("Erreur lors de la lecture du fichier.");
       }
@@ -190,6 +194,12 @@ export function ReceptionClient({
   };
 
   const handleValider = async () => {
+    if (sourceDocument) {
+      toast.error(
+        "Entrée en stock bloquée pour les lignes extraites d'un document : recopiez-les dans un Excel/CSV ou saisissez-les manuellement.",
+      );
+      return;
+    }
     const toImport = rows
       .filter((r) => r.selected)
       .map((r) => ({
@@ -326,6 +336,13 @@ export function ReceptionClient({
               <p className="text-[11px] text-slate-400 dark:text-slate-500">
                 Vérifiez les lignes reconnues avant validation en stock
               </p>
+              {sourceDocument && (
+                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                  Limitation : l'entrée en stock depuis un document est
+                  désactivée (anti-doublon BL ↔ facture). Corrigez puis recopiez
+                  ces lignes via Excel/CSV ou en saisie manuelle.
+                </p>
+              )}
             </div>
             <button
               onClick={() => setRows([])}
@@ -404,11 +421,46 @@ export function ReceptionClient({
                     <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">
                       {row.reference}
                     </td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-md truncate">
-                      {row.designation}
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-md">
+                      {sourceDocument ? (
+                        <input
+                          type="text"
+                          value={row.designation}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            const next = [...rows];
+                            next[idx].designation = e.target.value;
+                            setRows(next);
+                          }}
+                          className="w-full bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none text-xs"
+                        />
+                      ) : (
+                        <span className="truncate block">
+                          {row.designation}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      +{row.quantite}
+                      {sourceDocument ? (
+                        <input
+                          type="number"
+                          min={1}
+                          value={row.quantite}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            const q = Math.max(
+                              1,
+                              parseInt(e.target.value, 10) || 1,
+                            );
+                            const next = [...rows];
+                            next[idx].quantite = q;
+                            setRows(next);
+                          }}
+                          className="w-16 text-center bg-transparent border border-slate-200 dark:border-white/10 rounded-lg py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                        />
+                      ) : (
+                        <>+{row.quantite}</>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -437,7 +489,14 @@ export function ReceptionClient({
             </div>
             <button
               onClick={handleValider}
-              disabled={isSubmitting || !rows.some((r) => r.selected)}
+              disabled={
+                isSubmitting || sourceDocument || !rows.some((r) => r.selected)
+              }
+              title={
+                sourceDocument
+                  ? "Entrée en stock bloquée pour un document analysé (anti-doublon)"
+                  : undefined
+              }
               className="bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 text-white font-bold text-xs py-3 px-6 rounded-xl disabled:opacity-40 flex items-center gap-2 transition-all cursor-pointer tactile-btn"
             >
               {isSubmitting ? (

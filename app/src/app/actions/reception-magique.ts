@@ -1,18 +1,22 @@
-"use server"
+"use server";
 
-import prisma from "@/lib/prisma"
-import { getSession } from "@/lib/auth"
-import { revalidatePath } from "next/cache"
+import prisma from "@/lib/prisma";
+import { getSession } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
 
 export type ReceptionItem = {
-  reference: string
-  designation: string
-  quantite: number
-}
+  reference: string;
+  designation: string;
+  quantite: number;
+};
 
-export async function verifierReferencesConnues(references: string[]): Promise<string[]> {
-  const cleanRefs = Array.from(new Set(references.map(r => r.trim()).filter(Boolean)))
-  if (cleanRefs.length === 0) return []
+export async function verifierReferencesConnues(
+  references: string[],
+): Promise<string[]> {
+  const cleanRefs = Array.from(
+    new Set(references.map((r) => r.trim()).filter(Boolean)),
+  );
+  if (cleanRefs.length === 0) return [];
   const matches = await prisma.article.findMany({
     where: {
       OR: [
@@ -24,37 +28,54 @@ export async function verifierReferencesConnues(references: string[]): Promise<s
       reference: true,
       referenceFournisseur: true,
     },
-  })
-  const result = new Set<string>()
+  });
+  const result = new Set<string>();
   for (const m of matches) {
-    if (m.reference) result.add(m.reference)
-    if (m.referenceFournisseur) result.add(m.referenceFournisseur)
+    if (m.reference) result.add(m.reference);
+    if (m.referenceFournisseur) result.add(m.referenceFournisseur);
   }
-  return Array.from(result)
+  return Array.from(result);
 }
 
-export async function validerReceptionMagique(items: ReceptionItem[]) {
+export async function validerReceptionMagique(
+  items: ReceptionItem[],
+  options?: { sourceDocument?: boolean },
+) {
   try {
-    const session = await getSession()
+    const session = await getSession();
     if (!session || session.role !== "GERANT") {
-      throw new Error("Non autorisé")
+      throw new Error("Non autorisé");
+    }
+
+    // Garde anti-double-comptabilisation : les lignes issues d'un bon de livraison
+    // analysé ne peuvent PAS entrer en stock tant qu'aucun rapprochement fiable
+    // BL ↔ facture n'existe dans le schéma original (risque de double entrée du
+    // même matériel : réception BL + import de la facture mensuelle correspondante).
+    // Le parcours Excel/CSV historique (sans options.sourceDocument) est inchangé.
+    if (options?.sourceDocument) {
+      return {
+        success: false,
+        blocked: true,
+        error:
+          "Entrée en stock bloquée pour les lignes extraites d'un document : sans rapprochement BL ↔ facture, elles risqueraient d'être comptabilisées deux fois. Recopiez les lignes corrigées dans un fichier Excel/CSV ou saisissez-les manuellement.",
+      };
     }
 
     const report = {
       succes: 0,
-      inconnus: [] as ReceptionItem[]
-    }
+      inconnus: [] as ReceptionItem[],
+    };
 
     await prisma.$transaction(async (tx) => {
       for (const item of items) {
-        if (!item.reference || item.quantite <= 0) continue
-        
+        if (!item.reference || item.quantite <= 0) continue;
+
         // Chercher l'article par référence stricte
         const article = await tx.article.findFirst({
           where: {
-            reference: item.reference
-          }
-        })
+            reference: item.reference,
+          },
+        });
 
         if (article) {
           await tx.mouvement.create({
@@ -63,21 +84,21 @@ export async function validerReceptionMagique(items: ReceptionItem[]) {
               quantite: item.quantite,
               articleId: article.id,
               utilisateur: session.username,
-              observation: "Import Magique Fournisseur"
-            }
-          })
-          report.succes++
+              observation: "Import Magique Fournisseur",
+            },
+          });
+          report.succes++;
         } else {
-          report.inconnus.push(item)
+          report.inconnus.push(item);
         }
       }
-    })
+    });
 
-    revalidatePath("/mon-stock")
-    revalidatePath("/mouvements")
+    revalidatePath("/mon-stock");
+    revalidatePath("/mouvements");
 
-    return { success: true, report }
+    return { success: true, report };
   } catch (error: any) {
-    return { success: false, error: error.message }
+    return { success: false, error: error.message };
   }
 }

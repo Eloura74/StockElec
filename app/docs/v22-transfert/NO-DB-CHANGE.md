@@ -60,12 +60,16 @@ conservée séparément — rien n'a été fusionné.
   rapprochement fiable reste sur la branche candidate V2.2.
 - **Avoirs** : reconnaissance et prévisualisation uniquement ; la gestion
   complète (imputations, avoirs liés) nécessite les tables V2.
-- Moteur IA : réutilise `GEMINI_API_KEY` existante ; `ENABLE_DOCUMENT_AI=false`
-  pour revenir au manuel. Sans clé : mode MANUEL (saisie) — aucun appel réseau.
+- Moteur IA : **désactivé par défaut** — exige `ENABLE_DOCUMENT_AI=true`
+  (et `GEMINI_API_KEY` existante). Sans activation : mode MANUEL, aucun
+  appel réseau. Test réel en attente d'une clé de test dédiée validée.
 
 ## Validation (base jetable `stockelec_nodb_*`, données synthétiques)
 
 `tsc` 0 erreur, 37/37 tests unitaires, `next build` OK, smoke HTTP : 23 pages/
+API contrôlées, auth gérant/chef vérifiée, analyse documentaire = 0 écriture
+(comptes de lignes inchangés), diff `pg_dump -s` avant/après **vide**
+(4 lignes d'artefact `\restrict` pg_dump ignorées).
 API contrôlées, auth gérant/chef vérifiée, analyse documentaire = 0 écriture
 (comptes de lignes inchangés), diff `pg_dump -s` avant/après **vide**
 (4 lignes d'artefact `\restrict` pg_dump ignorées).
