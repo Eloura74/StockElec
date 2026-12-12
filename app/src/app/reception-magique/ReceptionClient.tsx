@@ -1,65 +1,157 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { FileUp, CheckCircle2, AlertCircle, Loader2, Download, X } from "lucide-react"
-import * as XLSX from "xlsx"
+import { useState } from "react";
+import {
+  FileUp,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Download,
+  X,
+} from "lucide-react";
+import * as XLSX from "xlsx";
 import {
   validerReceptionMagique,
   verifierReferencesConnues,
   ReceptionItem,
-} from "@/app/actions/reception-magique"
-import Link from "next/link"
-import { toast } from "sonner"
+} from "@/app/actions/reception-magique";
+import Link from "next/link";
+import { toast } from "sonner";
 
 type ParsedRow = ReceptionItem & {
-  estConnu: boolean
-  selected: boolean
-}
+  estConnu: boolean;
+  selected: boolean;
+};
 
-export function ReceptionClient({ knownReferences = [] }: { knownReferences?: string[] }) {
-  const [rows, setRows] = useState<ParsedRow[]>([])
-  const [isParsing, setIsParsing] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [report, setReport] = useState<{ succes: number; inconnus: ReceptionItem[] } | null>(null)
+export function ReceptionClient({
+  knownReferences = [],
+}: {
+  knownReferences?: string[];
+}) {
+  const [rows, setRows] = useState<ParsedRow[]>([]);
+  const [isParsing, setIsParsing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [report, setReport] = useState<{
+    succes: number;
+    inconnus: ReceptionItem[];
+  } | null>(null);
 
-  const knownSet = new Set(knownReferences)
+  const knownSet = new Set(knownReferences);
+
+  // Analyse documentaire d'un BL (PDF/photo) : mémoire uniquement, aucun enregistrement.
+  // Les lignes reconnues alimentent la même prévisualisation que l'import Excel ;
+  // l'entrée en stock reste soumise à la validation explicite du gérant (action existante).
+  const handleDocumentUpload = async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("/api/documents/analyser", {
+      method: "POST",
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error ?? "Analyse du bon de livraison impossible.");
+      return;
+    }
+    const extraction = data?.resultat?.extraction;
+    if (!extraction) {
+      toast.error(
+        data?.resultat?.message ??
+          "Aucune donnée exploitable : saisie manuelle ou import Excel.",
+      );
+      return;
+    }
+    if (extraction.type !== "BON_LIVRAISON") {
+      toast.error(
+        `Ce document est reconnu comme « ${extraction.type} » : utilisez la page Analyse documentaire pour la prévisualisation.`,
+      );
+      return;
+    }
+    const rawItems: ReceptionItem[] = extraction.lignes
+      .map((l: any) => ({
+        reference: String(l.reference ?? "").trim(),
+        designation: String(l.designation ?? "").trim() || "Article sans nom",
+        quantite: Number(l.quantiteDocument ?? l.quantiteCommandee ?? 0),
+      }))
+      .filter((i: ReceptionItem) => i.reference && i.quantite > 0);
+    if (rawItems.length === 0) {
+      toast.error("Aucune ligne exploitable dans ce bon de livraison.");
+      return;
+    }
+    const serverMatched = await verifierReferencesConnues(
+      rawItems.map((i) => i.reference),
+    ).catch(() => []);
+    for (const r of serverMatched) knownSet.add(r);
+    const parsed: ParsedRow[] = rawItems.map((item) => ({
+      ...item,
+      estConnu: knownSet.has(item.reference),
+      selected: knownSet.has(item.reference),
+    }));
+    setRows(parsed);
+    const avertissements = extraction.avertissements?.length
+      ? ` — ${extraction.avertissements.length} avertissement(s) à relire`
+      : "";
+    toast.success(
+      `${parsed.length} lignes extraites du BL (fournisseur ${extraction.fournisseur ?? "?"}, n° ${extraction.numero ?? "?"})${avertissements}. Vérifiez avant validation.`,
+    );
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    setIsParsing(true)
-    const reader = new FileReader()
+    setIsParsing(true);
+
+    // PDF ou photo : analyse documentaire (BL). Excel/CSV : flux historique.
+    if (
+      file.type === "application/pdf" ||
+      file.type === "image/jpeg" ||
+      file.type === "image/png" ||
+      file.type === "image/webp"
+    ) {
+      void handleDocumentUpload(file).finally(() => setIsParsing(false));
+      return;
+    }
+    const reader = new FileReader();
     reader.onload = async (evt) => {
       try {
-        const bstr = evt.target?.result
-        const wb = XLSX.read(bstr, { type: "binary" })
-        const wsname = wb.SheetNames[0]
-        const ws = wb.Sheets[wsname]
-        const data = XLSX.utils.sheet_to_json(ws) as any[]
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: "binary" });
+        const wsname = wb.SheetNames[0];
+        const ws = wb.Sheets[wsname];
+        const data = XLSX.utils.sheet_to_json(ws) as any[];
 
-        const rawItems: ReceptionItem[] = []
+        const rawItems: ReceptionItem[] = [];
 
         data.forEach((row) => {
-          let ref = ""
-          let des = ""
-          let qte = 0
+          let ref = "";
+          let des = "";
+          let qte = 0;
 
           for (const key of Object.keys(row)) {
-            const kl = key.toLowerCase()
-            const val = row[key]
-            if (!ref && (kl.includes("ref") || kl.includes("code") || kl === "article"))
-              ref = String(val).trim()
+            const kl = key.toLowerCase();
+            const val = row[key];
+            if (
+              !ref &&
+              (kl.includes("ref") || kl.includes("code") || kl === "article")
+            )
+              ref = String(val).trim();
             else if (
               !des &&
-              (kl.includes("des") || kl.includes("nom") || kl.includes("libelle") || kl.includes("desc"))
+              (kl.includes("des") ||
+                kl.includes("nom") ||
+                kl.includes("libelle") ||
+                kl.includes("desc"))
             )
-              des = String(val).trim()
+              des = String(val).trim();
             else if (
               qte === 0 &&
-              (kl.includes("qte") || kl.includes("quantite") || kl.includes("qty") || kl.includes("livre"))
+              (kl.includes("qte") ||
+                kl.includes("quantite") ||
+                kl.includes("qty") ||
+                kl.includes("livre"))
             )
-              qte = parseInt(val, 10)
+              qte = parseInt(val, 10);
           }
 
           if (ref && qte > 0) {
@@ -67,53 +159,57 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
               reference: ref,
               designation: des || "Article sans nom",
               quantite: qte,
-            })
+            });
           }
-        })
+        });
 
-        const serverMatched = await verifierReferencesConnues(rawItems.map((i) => i.reference)).catch(
-          () => []
-        )
-        for (const r of serverMatched) knownSet.add(r)
+        const serverMatched = await verifierReferencesConnues(
+          rawItems.map((i) => i.reference),
+        ).catch(() => []);
+        for (const r of serverMatched) knownSet.add(r);
 
         const parsed: ParsedRow[] = rawItems.map((item) => ({
           ...item,
           estConnu: knownSet.has(item.reference),
           selected: knownSet.has(item.reference),
-        }))
+        }));
 
-        setRows(parsed)
+        setRows(parsed);
       } catch {
-        toast.error("Erreur lors de la lecture du fichier.")
+        toast.error("Erreur lors de la lecture du fichier.");
       }
-      setIsParsing(false)
-    }
-    reader.readAsBinaryString(file)
-  }
+      setIsParsing(false);
+    };
+    reader.readAsBinaryString(file);
+  };
 
   const toggleSelect = (index: number) => {
-    const newRows = [...rows]
-    newRows[index].selected = !newRows[index].selected
-    setRows(newRows)
-  }
+    const newRows = [...rows];
+    newRows[index].selected = !newRows[index].selected;
+    setRows(newRows);
+  };
 
   const handleValider = async () => {
     const toImport = rows
       .filter((r) => r.selected)
-      .map((r) => ({ reference: r.reference, designation: r.designation, quantite: r.quantite }))
-    if (toImport.length === 0) return toast.error("Rien à importer.")
+      .map((r) => ({
+        reference: r.reference,
+        designation: r.designation,
+        quantite: r.quantite,
+      }));
+    if (toImport.length === 0) return toast.error("Rien à importer.");
 
-    setIsSubmitting(true)
-    const res = await validerReceptionMagique(toImport)
+    setIsSubmitting(true);
+    const res = await validerReceptionMagique(toImport);
     if (res.success && res.report) {
-      setReport(res.report)
-      setRows([])
-      toast.success("Importation terminée !")
+      setReport(res.report);
+      setRows([]);
+      toast.success("Importation terminée !");
     } else {
-      toast.error("Erreur lors de l'importation: " + res.error)
+      toast.error("Erreur lors de l'importation: " + res.error);
     }
-    setIsSubmitting(false)
-  }
+    setIsSubmitting(false);
+  };
 
   if (report) {
     return (
@@ -136,12 +232,14 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
         {report.inconnus.length > 0 && (
           <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 rounded-xl p-4 text-left inline-block max-w-lg w-full">
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-2 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4" /> Références non reconnues au catalogue
+              <AlertCircle className="w-4 h-4" /> Références non reconnues au
+              catalogue
             </h3>
             <ul className="text-xs text-amber-700 dark:text-amber-300/90 list-disc pl-5 space-y-1">
               {report.inconnus.map((inc, idx) => (
                 <li key={idx}>
-                  <strong className="font-mono">{inc.reference}</strong> — {inc.designation} (x
+                  <strong className="font-mono">{inc.reference}</strong> —{" "}
+                  {inc.designation} (x
                   {inc.quantite})
                 </li>
               ))}
@@ -165,7 +263,7 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
           </button>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -174,7 +272,7 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
         <div className="prestige-card bg-white dark:bg-[#111622] p-12 rounded-2xl border-2 border-dashed border-slate-200 dark:border-white/[0.1] flex flex-col items-center justify-center text-center hover:border-blue-500 dark:hover:border-blue-500/50 hover:bg-blue-50/10 dark:hover:bg-blue-950/15 transition-all cursor-pointer relative group">
           <input
             type="file"
-            accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+            accept=".csv, .pdf, image/jpeg, image/png, image/webp, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
             onChange={handleFileUpload}
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
@@ -186,12 +284,24 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
             )}
           </div>
           <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mb-1">
-            Glissez votre fichier Excel (.xlsx) ou CSV ici
+            Glissez votre Bon de Livraison (PDF, photo) ou fichier Excel/CSV ici
           </h3>
           <p className="text-xs sm:text-sm text-slate-400 dark:text-slate-500 max-w-md">
-            Les colonnes <span className="font-semibold text-slate-600 dark:text-slate-300">Référence</span>,{" "}
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Désignation</span> et{" "}
-            <span className="font-semibold text-slate-600 dark:text-slate-300">Quantité</span> sont détectées automatiquement.
+            PDF/photo : les lignes sont reconnues par analyse documentaire
+            (aucun enregistrement). Excel/CSV : les colonnes{" "}
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Référence
+            </span>
+            ,{" "}
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Désignation
+            </span>{" "}
+            et{" "}
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              Quantité
+            </span>{" "}
+            sont détectées automatiquement. Dans les deux cas, vous validez
+            avant toute entrée en stock.
           </p>
           <a
             href="data:text/csv;charset=utf-8,Reference,Designation,Quantite%0AEX-123,Article%20Exemple,10"
@@ -210,7 +320,8 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
           <div className="p-4 bg-slate-50/70 dark:bg-white/[0.02] border-b border-slate-200/70 dark:border-white/[0.06] flex justify-between items-center">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Prévisualisation du Bon de Livraison ({rows.length} lignes détectées)
+                Prévisualisation du Bon de Livraison ({rows.length} lignes
+                détectées)
               </h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500">
                 Vérifiez les lignes reconnues avant validation en stock
@@ -235,7 +346,12 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
                       className="rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-blue-500"
                       checked={rows.every((r) => r.selected)}
                       onChange={(e) =>
-                        setRows(rows.map((r) => ({ ...r, selected: e.target.checked })))
+                        setRows(
+                          rows.map((r) => ({
+                            ...r,
+                            selected: e.target.checked,
+                          })),
+                        )
                       }
                     />
                   </th>
@@ -262,7 +378,10 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
                     }`}
                     onClick={() => toggleSelect(idx)}
                   >
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td
+                      className="px-4 py-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <input
                         type="checkbox"
                         className="rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-blue-500"
@@ -300,7 +419,8 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
           <div className="p-4 bg-slate-50/70 dark:bg-white/[0.02] border-t border-slate-200/70 dark:border-white/[0.06] flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="text-xs text-slate-500 dark:text-slate-400 text-center sm:text-left">
               <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                {rows.filter((r) => r.selected && r.estConnu).length} articles connus
+                {rows.filter((r) => r.selected && r.estConnu).length} articles
+                connus
               </span>{" "}
               verront leur stock dépôt incrémenté.
               {rows.some((r) => r.selected && !r.estConnu) && (
@@ -308,7 +428,8 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
                   {" "}
                   •{" "}
                   <span className="font-bold text-amber-500">
-                    {rows.filter((r) => r.selected && !r.estConnu).length} inconnus
+                    {rows.filter((r) => r.selected && !r.estConnu).length}{" "}
+                    inconnus
                   </span>{" "}
                   seront signalés.
                 </>
@@ -324,11 +445,14 @@ export function ReceptionClient({ knownReferences = [] }: { knownReferences?: st
               ) : (
                 <CheckCircle2 className="w-4 h-4" />
               )}
-              <span>Valider l&apos;entrée de {rows.filter((r) => r.selected).length} lignes</span>
+              <span>
+                Valider l&apos;entrée de {rows.filter((r) => r.selected).length}{" "}
+                lignes
+              </span>
             </button>
           </div>
         </div>
       )}
     </div>
-  )
+  );
 }

@@ -3,25 +3,26 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { 
-  Home, 
-  Package, 
-  HardHat, 
-  FileText, 
-  ArrowRightLeft, 
-  Wrench, 
-  PackageSearch, 
-  Users, 
-  LogOut, 
-  Wand2, 
-  Menu, 
-  X, 
-  BookOpen, 
+import {
+  Home,
+  Package,
+  HardHat,
+  FileText,
+  ArrowRightLeft,
+  Wrench,
+  PackageSearch,
+  Users,
+  LogOut,
+  Wand2,
+  ScanSearch,
+  Menu,
+  X,
+  BookOpen,
   Shield,
   Zap,
   Palette,
   Search,
-  Truck
+  Truck,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { ThemeToggle } from "./ThemeToggle";
@@ -41,10 +42,16 @@ interface NavSection {
 export function Sidebar() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const [pendingNav, setPendingNav] = useState<{ from: string; to: string } | null>(null);
+  const [pendingNav, setPendingNav] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
   const { setIsSettingsOpen, currentThemeConfig, mounted } = useCyberTheme();
 
-  const isNavigating = pendingNav !== null && pendingNav.from === pathname && pendingNav.to !== pathname;
+  const isNavigating =
+    pendingNav !== null &&
+    pendingNav.from === pathname &&
+    pendingNav.to !== pathname;
   const activePath = isNavigating ? pendingNav.to : pathname;
 
   // Support touche Échap pour fermer le menu mobile
@@ -85,7 +92,16 @@ export function Sidebar() {
       title: "Logistique & Flux",
       links: [
         { href: "/depart-matin", label: "Départ Chantier & Scan", icon: Truck },
-        { href: "/reception-magique", label: "Réception Factures", icon: Wand2 },
+        {
+          href: "/reception-magique",
+          label: "Réception Factures",
+          icon: Wand2,
+        },
+        {
+          href: "/analyse-doc",
+          label: "Analyse documentaire",
+          icon: ScanSearch,
+        },
         { href: "/mouvements", label: "Mouvements", icon: FileText },
         { href: "/reassort", label: "Réassort", icon: ArrowRightLeft },
         { href: "/fournisseurs", label: "Fournisseurs", icon: FileText },
@@ -109,15 +125,17 @@ export function Sidebar() {
       {/* DESKTOP SIDEBAR — ÉLÉGANTE, PRESTIGIEUSE & ÉPURÉE         */}
       {/* ========================================================= */}
       <aside className="hidden md:flex h-dvh md:w-56 lg:w-64 flex-col border-r border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c1017] shrink-0 select-none transition-colors">
-        
         {/* Brand Header */}
         <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.01]">
-          <Link href="/" className="flex items-center gap-3 group focus:outline-none">
+          <Link
+            href="/"
+            className="flex items-center gap-3 group focus:outline-none"
+          >
             <div className="h-9 w-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 group-hover:scale-105 transition-transform shrink-0 bg-slate-900">
-              <img 
-                src="/images/cedricelec_badge.jpg" 
-                alt="CédricElec" 
-                className="h-full w-full object-cover" 
+              <img
+                src="/images/cedricelec_badge.jpg"
+                alt="CédricElec"
+                className="h-full w-full object-cover"
               />
             </div>
 
@@ -142,7 +160,9 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => {
-              window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+              window.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
+              );
             }}
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-white/[0.04] hover:bg-slate-200/70 dark:hover:bg-white/[0.08] hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-white/[0.06] transition-all cursor-pointer group shadow-2xs tactile-btn"
             title="Ouvrir la palette de commandes (Ctrl + K)"
@@ -170,14 +190,17 @@ export function Sidebar() {
                   const isActive =
                     activePath === link.href ||
                     (activePath.startsWith(link.href) && link.href !== "/");
-                  const isLoadingTarget = isNavigating && pendingNav?.to === link.href;
+                  const isLoadingTarget =
+                    isNavigating && pendingNav?.to === link.href;
                   const Icon = link.icon;
                   return (
                     <Link
                       key={link.href}
                       href={link.href}
                       prefetch={false}
-                      onClick={() => setPendingNav({ from: pathname, to: link.href })}
+                      onClick={() =>
+                        setPendingNav({ from: pathname, to: link.href })
+                      }
                       className={`group flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition-all duration-150 cursor-pointer ${
                         isActive
                           ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-2xs font-semibold"
@@ -185,18 +208,22 @@ export function Sidebar() {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`h-4 w-4 shrink-0 ${
-                          isActive 
-                            ? "text-white dark:text-slate-950" 
-                            : "text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300"
-                        } ${isLoadingTarget ? "animate-pulse" : ""}`} />
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            isActive
+                              ? "text-white dark:text-slate-950"
+                              : "text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300"
+                          } ${isLoadingTarget ? "animate-pulse" : ""}`}
+                        />
                         <span className="truncate">{link.label}</span>
                       </div>
 
                       {isActive && (
-                        <span 
+                        <span
                           className={`h-1.5 w-1.5 rounded-full shrink-0 ${isLoadingTarget ? "animate-ping" : ""}`}
-                          style={{ backgroundColor: currentThemeConfig.colorHex }}
+                          style={{
+                            backgroundColor: currentThemeConfig.colorHex,
+                          }}
                         />
                       )}
                     </Link>
@@ -222,14 +249,23 @@ export function Sidebar() {
                 style={{ backgroundColor: currentThemeConfig.colorHex }}
               />
               <span className="text-xs truncate text-slate-600 dark:text-slate-300">
-                Finition : <span suppressHydrationWarning className="font-semibold text-slate-900 dark:text-white">{mounted ? currentThemeConfig.name : "Bleu Saphir"}</span>
+                Finition :{" "}
+                <span
+                  suppressHydrationWarning
+                  className="font-semibold text-slate-900 dark:text-white"
+                >
+                  {mounted ? currentThemeConfig.name : "Bleu Saphir"}
+                </span>
               </span>
             </div>
             <Palette className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors" />
           </button>
 
           {/* Sélecteur Mode Clair / Sombre */}
-          <ThemeToggle variant="segmented" className="w-full flex justify-between" />
+          <ThemeToggle
+            variant="segmented"
+            className="w-full flex justify-between"
+          />
 
           {/* Profil utilisateur & Déconnexion */}
           <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
@@ -238,8 +274,12 @@ export function Sidebar() {
                 Q
               </div>
               <div className="truncate">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">Quentin Elec</p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight">Gérant</p>
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                  Quentin Elec
+                </p>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight">
+                  Gérant
+                </p>
               </div>
             </div>
 
@@ -298,10 +338,10 @@ export function Sidebar() {
               className="flex items-center gap-3 focus:outline-none"
             >
               <div className="h-8.5 w-8.5 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 shrink-0 bg-slate-900">
-                <img 
-                  src="/images/cedricelec_badge.jpg" 
-                  alt="CédricElec" 
-                  className="h-full w-full object-cover" 
+                <img
+                  src="/images/cedricelec_badge.jpg"
+                  alt="CédricElec"
+                  className="h-full w-full object-cover"
                 />
               </div>
               <div>
@@ -350,7 +390,9 @@ export function Sidebar() {
               type="button"
               onClick={() => {
                 setIsOpen(false);
-                window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+                window.dispatchEvent(
+                  new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
+                );
               }}
               className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-white/4 hover:bg-slate-200/70 dark:hover:bg-white/8 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-white/6 transition-all cursor-pointer group shadow-2xs tactile-btn"
             >
@@ -393,17 +435,21 @@ export function Sidebar() {
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <Icon className={`h-4.5 w-4.5 shrink-0 ${
-                            isActive 
-                              ? "text-white dark:text-slate-950" 
-                              : "text-slate-400 dark:text-slate-500"
-                          }`} />
+                          <Icon
+                            className={`h-4.5 w-4.5 shrink-0 ${
+                              isActive
+                                ? "text-white dark:text-slate-950"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          />
                           <span>{link.label}</span>
                         </div>
                         {isActive && (
-                          <span 
+                          <span
                             className="h-1.5 w-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: currentThemeConfig.colorHex }}
+                            style={{
+                              backgroundColor: currentThemeConfig.colorHex,
+                            }}
                           />
                         )}
                       </Link>
@@ -430,13 +476,22 @@ export function Sidebar() {
                   style={{ backgroundColor: currentThemeConfig.colorHex }}
                 />
                 <span>
-                  Finition : <span suppressHydrationWarning className="font-semibold text-slate-900 dark:text-white">{mounted ? currentThemeConfig.name : "Bleu Saphir"}</span>
+                  Finition :{" "}
+                  <span
+                    suppressHydrationWarning
+                    className="font-semibold text-slate-900 dark:text-white"
+                  >
+                    {mounted ? currentThemeConfig.name : "Bleu Saphir"}
+                  </span>
                 </span>
               </div>
               <Palette className="h-4 w-4 text-slate-400" />
             </button>
 
-            <ThemeToggle variant="segmented" className="w-full flex justify-between" />
+            <ThemeToggle
+              variant="segmented"
+              className="w-full flex justify-between"
+            />
 
             <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -444,8 +499,12 @@ export function Sidebar() {
                   Q
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">Quentin Elec</p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500">Gérant</p>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Quentin Elec
+                  </p>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                    Gérant
+                  </p>
                 </div>
               </div>
 

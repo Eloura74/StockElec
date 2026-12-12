@@ -1,6 +1,4 @@
-'use server'
-
-import nodemailer from 'nodemailer'
+import nodemailer from "nodemailer";
 
 /**
  * Crée un transporteur SMTP pour l'envoi d'emails.
@@ -8,13 +6,13 @@ import nodemailer from 'nodemailer'
  * Si les variables ne sont pas configurées, retourne null.
  */
 function createTransporter() {
-  const host = process.env.SMTP_HOST
-  const port = parseInt(process.env.SMTP_PORT || '587', 10)
-  const user = process.env.SMTP_USER
-  const pass = process.env.SMTP_PASSWORD
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT || "587", 10);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASSWORD;
 
   if (!host || !user || !pass) {
-    return null
+    return null;
   }
 
   return nodemailer.createTransport({
@@ -22,7 +20,7 @@ function createTransporter() {
     port,
     secure: port === 465, // SSL si port 465, STARTTLS sinon
     auth: { user, pass },
-  })
+  });
 }
 
 /**
@@ -31,18 +29,23 @@ function createTransporter() {
  * @param resetLink - Lien complet avec le token
  * @returns true si envoyé, false sinon
  */
-export async function sendPasswordResetEmail(to: string, resetLink: string): Promise<boolean> {
-  const transporter = createTransporter()
+export async function sendPasswordResetEmail(
+  to: string,
+  resetLink: string,
+): Promise<boolean> {
+  const transporter = createTransporter();
   if (!transporter) {
-    console.error('[Mailer] Configuration SMTP manquante (SMTP_HOST, SMTP_USER, SMTP_PASSWORD)')
-    return false
+    console.error(
+      "[Mailer] Configuration SMTP manquante (SMTP_HOST, SMTP_USER, SMTP_PASSWORD)",
+    );
+    return false;
   }
 
   try {
     await transporter.sendMail({
       from: `"StockPro - Quentin Elec" <${process.env.SMTP_USER}>`,
       to,
-      subject: 'Réinitialisation de votre mot de passe — StockPro',
+      subject: "Réinitialisation de votre mot de passe — StockPro",
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; background-color: #f8fafc; border-radius: 12px;">
           <div style="text-align: center; margin-bottom: 24px;">
@@ -70,10 +73,10 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
           </p>
         </div>
       `,
-    })
-    return true
+    });
+    return true;
   } catch (error) {
-    console.error('[Mailer] Erreur envoi email :', error)
-    return false
+    console.error("[Mailer] Erreur envoi email :", error);
+    return false;
   }
 }

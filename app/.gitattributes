@@ -1,0 +1,7 @@
+# Fixtures binaires des tests documentaires — aucune conversion de fin de ligne.
+tests/e2e/docs-fixtures/**/*.pdf binary
+tests/e2e/docs-fixtures/**/*.png binary
+tests/e2e/docs-fixtures/**/*.jpg binary
+*.pdf binary
+*.png binary
+*.jpg binary

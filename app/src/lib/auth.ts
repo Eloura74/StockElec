@@ -1,53 +1,69 @@
-import { SignJWT, jwtVerify } from 'jose'
-import { cookies } from 'next/headers'
-import { NextRequest, NextResponse } from 'next/server'
+import { SignJWT, jwtVerify } from "jose";
+import { cookies } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
 
-// Normalement stocké dans le .env, mais codé en dur pour éviter les crashs si manquant sur Vercel
-const secretKey = process.env.JWT_SECRET || 'secret-ultra-securise-quentin-elec-2024'
-const key = new TextEncoder().encode(secretKey)
+import { SESSION_COOKIE, getJwtSecret } from "./app-config";
 
-export async function encrypt(payload: any, expirationTime: string = '30d') {
+// Secret JWT : JWT_SECRET en env, sinon clé historique (résolution inchangée,
+// voir app-config.ts — la rotation invaliderait toutes les sessions actives)
+const getKey = () => new TextEncoder().encode(getJwtSecret());
+
+export async function encrypt(payload: any, expirationTime: string = "30d") {
   return await new SignJWT(payload)
-    .setProtectedHeader({ alg: 'HS256' })
+    .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(expirationTime)
-    .sign(key)
+    .sign(getKey());
 }
 
 export async function decrypt(input: string): Promise<any> {
-  const { payload } = await jwtVerify(input, key, {
-    algorithms: ['HS256'],
-  })
-  return payload
+  const { payload } = await jwtVerify(input, getKey(), {
+    algorithms: ["HS256"],
+  });
+  return payload;
+}
+
+/**
+ * Déchiffre un cookie de session. Refuse tout JWT qui n'est pas un jeton de connexion
+ * (ex. jeton de réinitialisation de mot de passe signé avec la même clé).
+ */
+export async function decryptSession(input: string): Promise<any> {
+  const payload = await decrypt(input);
+  const roleValide =
+    payload.role === "GERANT" || payload.role === "CHEF_EQUIPE";
+  if (!payload.userId || payload.purpose || !roleValide) {
+    throw new Error("Session invalide");
+  }
+  return payload;
 }
 
 export async function getSession() {
-  const cookieStore = await cookies()
-  const session = cookieStore.get('session')?.value
-  if (!session) return null
+  const cookieStore = await cookies();
+  const session = cookieStore.get(SESSION_COOKIE)?.value;
+  if (!session) return null;
   try {
-    return await decrypt(session)
+    return await decryptSession(session);
   } catch (error) {
-    return null
+    return null;
   }
 }
 
 export async function updateSession(request: NextRequest) {
-  const session = request.cookies.get('session')?.value
-  if (!session) return
+  const session = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!session) return;
 
   try {
-    const parsed = await decrypt(session)
-    parsed.expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-    const res = NextResponse.next()
+    const parsed = await decrypt(session);
+    parsed.expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const res = NextResponse.next();
     res.cookies.set({
-      name: 'session',
+      name: SESSION_COOKIE,
       value: await encrypt(parsed),
       httpOnly: true,
       expires: parsed.expires,
-    })
-    return res
+    });
+    return res;
   } catch (e) {
-    return NextResponse.next()
+    return NextResponse.next();
   }
 }
