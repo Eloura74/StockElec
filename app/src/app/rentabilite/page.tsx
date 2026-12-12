@@ -1,17 +1,24 @@
-import { RentabiliteClient } from './RentabiliteClient'
-import { getAchatsParChantier } from '@/app/actions/rentabilite'
-import { getSession } from '@/lib/auth'
-import { redirect } from 'next/navigation'
+import { RentabiliteClient } from "./RentabiliteClient";
+import {
+  getAchatsParChantier,
+  getCoutMaterielChantiers,
+} from "@/app/actions/rentabilite";
+import { CoutsMateriel } from "./CoutsMateriel";
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic";
 
 export default async function RentabilitePage() {
-  const session = await getSession()
-  if (!session || session.role !== 'GERANT') {
-    redirect('/')
+  const session = await getSession();
+  if (!session || session.role !== "GERANT") {
+    redirect("/");
   }
 
-  const chantiersData = await getAchatsParChantier()
+  const [chantiersData, coutsMateriel] = await Promise.all([
+    getAchatsParChantier(),
+    getCoutMaterielChantiers(),
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-8">
@@ -23,11 +30,14 @@ export default async function RentabilitePage() {
           Bilan Financier & Chantiers
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Suivi des coûts d'achats matériels ventilés par chantier depuis les factures.
+          Suivi des coûts d'achats matériels ventilés par chantier depuis les
+          factures.
         </p>
       </header>
-      
+
       <RentabiliteClient initialData={chantiersData} />
+
+      <CoutsMateriel donnees={coutsMateriel} />
     </div>
-  )
+  );
 }

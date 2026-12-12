@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server'
-import prisma from '@/lib/prisma'
-import { logAudit } from '@/lib/audit'
+import { NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { logAudit } from "@/lib/audit";
+import { guardCron } from "@/lib/cron-guard";
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic";
 
 /**
  * Route CRON de sauvegarde automatique hebdomadaire.
@@ -11,10 +12,8 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get('authorization')
-    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
-    }
+    const blocked = guardCron(req);
+    if (blocked) return blocked;
 
     const [
       articlesCount,
@@ -30,27 +29,28 @@ export async function GET(req: Request) {
       prisma.outillage.count(),
       prisma.factureFournisseur.count(),
       prisma.user.count(),
-    ])
+    ]);
 
-    const now = new Date()
-    const summary = `${articlesCount} articles, ${mouvementsCount} mouvements, ${chantiersCount} chantiers, ${outillagesCount} machines, ${facturesCount} factures, ${usersCount} utilisateurs`
+    const now = new Date();
+    const summary = `${articlesCount} articles, ${mouvementsCount} mouvements, ${chantiersCount} chantiers, ${outillagesCount} machines, ${facturesCount} factures, ${usersCount} utilisateurs`;
 
     // Enregistrement d'un journal d'audit de sécurité
     try {
       await logAudit(
-        'CREATION',
-        'SauvegardeAutomatique',
-        `Snapshot hebdomadaire automatique validé : ${summary}`
-      )
+        "CREATION",
+        "SauvegardeAutomatique",
+        `Snapshot hebdomadaire automatique validé : ${summary}`,
+      );
     } catch (auditErr) {
-      console.warn("Audit log warning on cron backup:", auditErr)
+      console.warn("Audit log warning on cron backup:", auditErr);
     }
 
     return NextResponse.json({
       success: true,
       timestamp: now.toISOString(),
       statut: "Opérationnel",
-      message: "Sauvegarde de sécurité hebdomadaire exécutée et vérifiée avec succès.",
+      message:
+        "Sauvegarde de sécurité hebdomadaire exécutée et vérifiée avec succès.",
       counts: {
         articles: articlesCount,
         mouvements: mouvementsCount,
@@ -59,10 +59,9 @@ export async function GET(req: Request) {
         factures: facturesCount,
         users: usersCount,
       },
-    })
+    });
   } catch (err: any) {
-    console.error('Erreur cron backup:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error("Erreur cron backup:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
-

@@ -30,6 +30,8 @@ model Article {
   stockInitial        Int         @default(0)
   
   mouvements          Mouvement[]
+  lignesLivraison     LigneLivraison[]
+  retoursFournisseur  RetourFournisseur[]
   
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
@@ -44,6 +46,7 @@ model Chantier {
   mouvements          Mouvement[]
   outillages          Outillage[]
   mouvementsOutillage MouvementOutillage[]
+  bonsLivraison       BonLivraison[]
   
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
@@ -63,7 +66,18 @@ model Mouvement {
   chantierId          String?
   chantier            Chantier?   @relation(fields: [chantierId], references: [id], onDelete: Cascade)
   
+  // V2 : traçabilité de l'origine (null = mouvement historique ou saisie manuelle, inchangé)
+  // Valeurs : "BON_LIVRAISON", "ANNULATION_BON_LIVRAISON", "RETOUR_FOURNISSEUR", "FACTURE_SANS_BL"
+  origine             String?
+  ligneLivraisonId    String?
+  ligneLivraison      LigneLivraison? @relation(fields: [ligneLivraisonId], references: [id])
+  // Clé d'idempotence : un même fait physique ne peut produire qu'un seul mouvement
+  cleIdempotence      String?     @unique
+  retourFournisseur   RetourFournisseur?
+  
   createdAt           DateTime    @default(now())
+
+  @@index([ligneLivraisonId])
 }
 
 model Outillage {
@@ -120,10 +134,23 @@ model FactureFournisseur {
   dateEcheance    DateTime?
   modePaiement    String?  // Ex: "LCR 30 Jours FDM", "Virement", etc.
   
+  // V2 : traitement du stock. Les factures historiques restent "HISTORIQUE" (mouvements Achat déjà
+  // générés par l'ancien système, jamais recréés). Valeurs pour les nouvelles factures :
+  // "RAPPROCHEMENT" (stock déjà entré via bons de livraison), "RECEPTION_CONFIRMEE", "SANS_STOCK".
+  statutStock     String   @default("HISTORIQUE")
+  fournisseurCle  String?  // fournisseur normalisé (anti-doublon)
+  numeroCle       String?  // numéro de facture normalisé (anti-doublon)
+  documentId      String?
+  document        DocumentFournisseur? @relation(fields: [documentId], references: [id])
+  avoirsOrigine   AvoirFournisseur[]
+  imputationsAvoir ImputationAvoir[]
+  
   lignes          LigneFactureFournisseur[]
   
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@unique([fournisseurCle, numeroCle])
 }
 
 model LigneFactureFournisseur {
@@ -148,6 +175,10 @@ model LigneFactureFournisseur {
   numeroAvoir         String?  // Numéro de l'avoir reçu du fournisseur
   montantAvoir        Float?   // Montant récupéré (€)
   
+  rapprochements      RapprochementLivraisonFacture[]
+  lignesAvoir         LigneAvoir[]
+  imputationsAvoir    ImputationAvoir[]
+  
   createdAt           DateTime @default(now())
 }
 
@@ -159,6 +190,235 @@ model ReferenceAlias {
   createdAt           DateTime @default(now())
 
   @@unique([fournisseur, aliasFournisseur])
+}
+
+// ---------------------------------------------------------------------------
+// V2 : bons de livraison fournisseurs, rapprochement facture/livraison, avoirs, retours, documents
+// Toutes les tables ci-dessous sont NOUVELLES (migration additive). Montants : Decimal (jamais Float).
+// ---------------------------------------------------------------------------
+
+model DocumentFournisseur {
+  id             String   @id @default(cuid())
+  type           String   // FACTURE, AVOIR, BON_LIVRAISON, BON_RETOUR, INCONNU
+  nomFichier     String
+  mime           String
+  taille         Int
+  sha256         String   @unique // empreinte : un même fichier n'est enregistré qu'une fois
+  stockage       String   @default("POSTGRES") // interface interchangeable (futur NAS)
+  cleStockage    String
+  moteur         String?  // SIMULE, GEMINI, LOCAL, MANUEL
+  classification Json?
+  extraction     Json?
+  utilisateur    String?
+  createdAt      DateTime @default(now())
+
+  contenu        DocumentContenu?
+  bons           BonLivraison[]
+  factures       FactureFournisseur[]
+  avoirs         AvoirFournisseur[]
+}
+
+model DocumentContenu {
+  documentId String              @id
+  document   DocumentFournisseur @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  data       Bytes
+}
+
+model BonLivraison {
+  id               String   @id @default(cuid())
+  fournisseur      String
+  fournisseurCle   String
+  numero           String
+  numeroCle        String
+  dateDocument     DateTime?
+  dateReception    DateTime @default(now())
+  numeroCommande   String?
+  referenceClient  String?
+  destination      String   @default("DEPOT") // DEPOT ou CHANTIER (livraison directe)
+  chantierId       String?
+  chantier         Chantier? @relation(fields: [chantierId], references: [id])
+  statut           String   @default("BROUILLON") // BROUILLON, VALIDE, ANNULE
+  origine          String   @default("SAISIE")    // SAISIE, IMPORT, SCAN, EXCEL, RECEPTION_MAGIQUE, FACTURE_SANS_BL, HISTORIQUE
+  // Document déjà comptabilisé par l'ancien système (achat par facture) : aucun mouvement généré
+  dejaComptabilise Boolean  @default(false)
+  litige           Boolean  @default(false)
+  noteLitige       String?
+  observation      String?
+  documentId       String?
+  document         DocumentFournisseur? @relation(fields: [documentId], references: [id])
+  utilisateur      String?
+  validePar        String?
+  valideLe         DateTime?
+  annulePar        String?
+  annuleLe         DateTime?
+  motifAnnulation  String?
+
+  lignes           LigneLivraison[]
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([fournisseurCle, numeroCle])
+  @@index([statut])
+  @@index([dateReception])
+}
+
+model LigneLivraison {
+  id                  String   @id @default(cuid())
+  bonId               String
+  bon                 BonLivraison @relation(fields: [bonId], references: [id], onDelete: Cascade)
+  articleId           String?
+  article             Article? @relation(fields: [articleId], references: [id])
+
+  referenceOriginale  String
+  referenceFabricant  String?
+  codeBarre           String?
+  designationOriginale String
+  marque              String?
+  // Quantités en UNITÉS DE STOCK : annoncée (document) et reçue (confirmée physiquement)
+  quantiteAnnoncee    Int?
+  quantiteRecue       Int
+  uniteDocument       String?
+  conditionnement     Int      @default(1) // unités de stock par unité du document
+  statutLigne         String   @default("OK") // OK, PARTIELLE, MANQUANTE, ENDOMMAGEE, SUPPLEMENTAIRE, REMPLACEE
+  observation         String?
+  creeArticle         Boolean  @default(false)
+
+  // Prix par UNITÉ DE STOCK. Jamais 0 par défaut : l'état explicite décrit sa fiabilité.
+  prixUnitaire        Decimal? @db.Decimal(14, 4)
+  prixSource          String?  // BON_LIVRAISON, COMMANDE, DERNIER_ACHAT, CATALOGUE, MANUEL, AUCUN
+  prixStatut          String   @default("PRIX_INCONNU") // PRIX_INCONNU, PRIX_ESTIME, PRIX_PROVISOIRE, PRIX_FACTURE, PRIX_REGULARISE
+  prixFacture         Decimal? @db.Decimal(14, 4)
+  datePrixConfirme    DateTime?
+  historiquePrix      Json?
+
+  mouvements          Mouvement[]
+  rapprochements      RapprochementLivraisonFacture[]
+
+  createdAt           DateTime @default(now())
+
+  @@index([bonId])
+  @@index([articleId])
+}
+
+model RapprochementLivraisonFacture {
+  id                String   @id @default(cuid())
+  ligneLivraisonId  String
+  ligneLivraison    LigneLivraison @relation(fields: [ligneLivraisonId], references: [id])
+  ligneFactureId    String
+  ligneFacture      LigneFactureFournisseur @relation(fields: [ligneFactureId], references: [id])
+  quantite          Int
+  prixProvisoire    Decimal? @db.Decimal(14, 4)
+  prixFacture       Decimal  @db.Decimal(14, 4)
+  montantEcart      Decimal  @db.Decimal(14, 2) // (prix facturé - prix provisoire) x quantité ; 0 si prix provisoire inconnu
+  statut            String   @default("VALIDE") // VALIDE, A_VERIFIER, ANNULE
+  methode           String   // NUMERO_BL, REFERENCE, FIFO_PROPOSE, MANUEL
+  confiance         Float?
+  utilisateur       String?
+  createdAt         DateTime @default(now())
+
+  @@unique([ligneLivraisonId, ligneFactureId])
+  @@index([ligneFactureId])
+}
+
+model AvoirFournisseur {
+  id                  String   @id @default(cuid())
+  fournisseur         String
+  fournisseurCle      String
+  numero              String
+  numeroCle           String
+  dateAvoir           DateTime @default(now())
+  // CORRECTION_TARIFAIRE, REMISE_COMMERCIALE, RETOUR_PHYSIQUE, NON_LIVRE, FACTURE_ANNULEE,
+  // FACTURATION_DOUBLE, ERREUR_QUANTITE, AUTRE, A_CONFIRMER
+  categorie           String   @default("A_CONFIRMER")
+  // ATTENDU, RECU, A_VERIFIER, RAPPROCHE, PARTIELLEMENT_RAPPROCHE, NON_RAPPROCHE, CONTESTE
+  statut              String   @default("A_VERIFIER")
+  // Montants TOUJOURS positifs : un avoir est une diminution du montant dû, quelle que soit la présentation du fournisseur
+  totalHT             Decimal  @db.Decimal(14, 2)
+  totalTVA            Decimal? @db.Decimal(14, 2)
+  totalTTC            Decimal? @db.Decimal(14, 2)
+  montantAttendu      Decimal? @db.Decimal(14, 2)
+  signeSource         String?  // POSITIF, NEGATIF, MIXTE (présentation d'origine, pour traçabilité)
+  numeroFactureOrigine String?
+  factureOrigineId    String?
+  factureOrigine      FactureFournisseur? @relation(fields: [factureOrigineId], references: [id])
+  numeroBonLivraison  String?
+  motif               String?
+  confiance           Float?
+  documentId          String?
+  document            DocumentFournisseur? @relation(fields: [documentId], references: [id])
+  utilisateur         String?
+  historique          Json?
+
+  lignes              LigneAvoir[]
+  imputations         ImputationAvoir[]
+  retours             RetourFournisseur[]
+
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([fournisseurCle, numeroCle])
+  @@index([statut])
+}
+
+model LigneAvoir {
+  id              String   @id @default(cuid())
+  avoirId         String
+  avoir           AvoirFournisseur @relation(fields: [avoirId], references: [id], onDelete: Cascade)
+  ligneFactureId  String?
+  ligneFacture    LigneFactureFournisseur? @relation(fields: [ligneFactureId], references: [id])
+  articleId       String?
+  reference       String
+  designation     String
+  quantite        Int?
+  prixUnitaire    Decimal? @db.Decimal(14, 4)
+  montantHT       Decimal  @db.Decimal(14, 2) // positif
+  tva             Decimal? @db.Decimal(14, 2)
+  motif           String?
+  retourId        String?
+  retour          RetourFournisseur? @relation(fields: [retourId], references: [id])
+
+  @@index([avoirId])
+}
+
+// Régularisation financière : jamais plus que le montant de l'avoir, jamais deux fois la même cible
+model ImputationAvoir {
+  id              String   @id @default(cuid())
+  avoirId         String
+  avoir           AvoirFournisseur @relation(fields: [avoirId], references: [id])
+  factureId       String?
+  facture         FactureFournisseur? @relation(fields: [factureId], references: [id])
+  ligneFactureId  String?
+  ligneFacture    LigneFactureFournisseur? @relation(fields: [ligneFactureId], references: [id])
+  montant         Decimal  @db.Decimal(14, 2)
+  cleIdempotence  String   @unique // avoirId:cible
+  utilisateur     String?
+  createdAt       DateTime @default(now())
+
+  @@index([avoirId])
+}
+
+model RetourFournisseur {
+  id             String   @id @default(cuid())
+  fournisseur    String
+  articleId      String
+  article        Article  @relation(fields: [articleId], references: [id])
+  quantite       Int
+  motif          String?
+  dateRetour     DateTime @default(now())
+  statut         String   @default("ENREGISTRE") // ENREGISTRE, ANNULE
+  statutAvoir    String   @default("AVOIR_ATTENDU") // AVOIR_ATTENDU, AVOIR_RECU, SANS_AVOIR
+  mouvementId    String?  @unique // sortie physique associée (une seule)
+  mouvement      Mouvement? @relation(fields: [mouvementId], references: [id])
+  avoirId        String?
+  avoir          AvoirFournisseur? @relation(fields: [avoirId], references: [id])
+  cleIdempotence String   @unique
+  utilisateur    String?
+  createdAt      DateTime @default(now())
+
+  lignesAvoir    LigneAvoir[]
+
+  @@index([fournisseur])
 }
 
 model ConfigMail {

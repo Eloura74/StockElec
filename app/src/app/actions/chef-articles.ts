@@ -1,7 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { requireSession } from "@/lib/authz";
 import { revalidatePath } from "next/cache";
 import { calculerStocksDepuisAgregats } from "@/lib/stockUtils";
 import { logAudit } from "@/lib/audit";
@@ -40,14 +40,11 @@ export type ActionResult =
 const MAX_STOCK = 1_000_000;
 
 async function exigerSession() {
-  const session = await getSession();
-  if (
-    !session ||
-    (session.role !== "GERANT" && session.role !== "CHEF_EQUIPE")
-  ) {
+  try {
+    return await requireSession();
+  } catch {
     return null;
   }
-  return session as { username: string; role: string };
 }
 
 function texte(valeur: unknown): string | null {

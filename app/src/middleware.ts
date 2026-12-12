@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "./lib/app-config";
 // (cookie JWT httpOnly + rôles GERANT / CHEF_EQUIPE). Aucun autre mécanisme d'accès.
 //  - pages : redirection vers /login sans session valide ;
 //  - /api/*  : 401 sans session valide (les routes vérifient en plus le rôle) ;
-//  - /api/cron/* : s'authentifient elles-mêmes via CRON_SECRET (comportement historique) ;
+//  - /api/cron/* : s'authentifient elles-mêmes via CRON_SECRET (comportement historique, voir lib/cron-guard.ts) ;
 //  - fichiers statiques : liste blanche stricte (aucun chemin dynamique ne peut y échapper).
 //  - Les Server Actions vérifient elles-mêmes session et rôle (src/lib/authz.ts).
 const PUBLIC_STATIC =
@@ -31,6 +31,9 @@ const protectedRoutes = [
   "/fournisseurs",
   "/rentabilite",
   "/reception-magique",
+  "/livraisons",
+  "/avoirs",
+  "/rapprochement",
   "/analyse-doc",
   "/journal",
 ];

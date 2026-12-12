@@ -23,6 +23,9 @@ import {
   Palette,
   Search,
   Truck,
+  ClipboardCheck,
+  Receipt,
+  FileMinus2,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { ThemeToggle } from "./ThemeToggle";
@@ -92,6 +95,17 @@ export function Sidebar() {
       title: "Logistique & Flux",
       links: [
         { href: "/depart-matin", label: "Départ Chantier & Scan", icon: Truck },
+        {
+          href: "/livraisons",
+          label: "Réceptions & Bons de livraison",
+          icon: ClipboardCheck,
+        },
+        {
+          href: "/rapprochement",
+          label: "Rapprochement factures",
+          icon: Receipt,
+        },
+        { href: "/avoirs", label: "Avoirs fournisseurs", icon: FileMinus2 },
         {
           href: "/reception-magique",
           label: "Réception Factures",

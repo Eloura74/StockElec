@@ -12,6 +12,7 @@
     "db:down": "docker compose down",
     "db:push": "prisma db push",
     "test:unit": "tsx --test tests/unit/*.test.ts",
+    "test:integration": "tsx --test --test-concurrency=1 tests/integration/*.test.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { optionalSession } from "@/lib/authz";
 import { recognizePhotoEquipmentWithGemini } from "@/lib/gemini-photo";
 import prisma from "@/lib/prisma";
 import {
@@ -9,7 +9,7 @@ import {
 
 export async function POST(req: Request) {
   try {
-    const session = await getSession();
+    const session = await optionalSession();
     if (!session) {
       return NextResponse.json(
         { error: "Non autorisé. Veuillez vous connecter." },

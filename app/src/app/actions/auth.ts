@@ -3,11 +3,26 @@
 import prisma from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { encrypt, decrypt } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/app-config";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { getSession } from "@/lib/auth";
 import { sendPasswordResetEmail } from "@/lib/mailer";
+import {
+  clearLoginFailures,
+  getClientIp,
+  isLoginBlocked,
+  recordLoginFailure,
+} from "@/lib/login-throttle";
+
+const LOGIN_ERROR = "Identifiant ou mot de passe incorrect.";
+
+// Hash factice : une comparaison bcrypt est toujours effectuée, même pour un identifiant inconnu
+// (pas de différence de temps de réponse permettant d'énumérer les comptes).
+let dummyHash: string | null = null;
+const getDummyHash = () =>
+  (dummyHash ??= bcrypt.hashSync("dummy-password-never-matches", 10));
 
 export async function login(formData: FormData) {
   try {
@@ -23,24 +38,30 @@ export async function login(formData: FormData) {
     const username = String(rawUsername).toLowerCase().trim();
     const password = String(rawPassword);
 
+    const ip = await getClientIp();
+    if ((await isLoginBlocked(username, ip)).blocked) {
+      return {
+        error:
+          "Trop de tentatives de connexion. Réessayez dans quelques minutes.",
+      };
+    }
+
     const user = await (prisma as any).user.findUnique({
       where: { username },
     });
 
-    if (!user) {
-      // Comparaison factice : évite de révéler l'inexistence du compte par le temps de réponse.
-      await bcrypt.compare(
-        password,
-        "$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali",
-      );
-      return { error: "Identifiant ou mot de passe incorrect." };
-    }
-
-    // Rétrocompatibilité : si le mot de passe n'est pas haché (ne commence pas par $2a$ ou $2b$ ou $2y$)
+    // Rétrocompatibilité : les comptes historiques dont le mot de passe n'est pas
+    // encore haché (ne commence pas par $2) restent acceptés et sont migrés vers
+    // bcrypt silencieusement à la première connexion réussie.
     let isPasswordValid = false;
-    if (!user.password.startsWith("$2")) {
+    if (
+      user &&
+      typeof user.password === "string" &&
+      !user.password.startsWith("$2")
+    ) {
       isPasswordValid = user.password === password;
-      // Si valide, on le met à jour avec le hash silencieusement pour le migrer
+      // Fausse comparaison bcrypt pour conserver une latence comparable
+      await bcrypt.compare(password, getDummyHash());
       if (isPasswordValid) {
         const newHash = await bcrypt.hash(password, 10);
         await (prisma as any).user.update({
@@ -49,12 +70,24 @@ export async function login(formData: FormData) {
         });
       }
     } else {
-      isPasswordValid = await bcrypt.compare(password, user.password);
+      const hash =
+        user &&
+        typeof user.password === "string" &&
+        user.password.startsWith("$2")
+          ? user.password
+          : getDummyHash();
+      isPasswordValid =
+        (await bcrypt.compare(password, hash)) &&
+        !!user &&
+        hash === user.password;
     }
 
     if (!isPasswordValid) {
-      return { error: "Identifiant ou mot de passe incorrect." };
+      await recordLoginFailure(username, ip);
+      return { error: LOGIN_ERROR };
     }
+
+    await clearLoginFailures(username, ip);
 
     // Création de la session
     const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -67,10 +100,12 @@ export async function login(formData: FormData) {
     const sessionToken = await encrypt(sessionData);
 
     const cookieStore = await cookies();
-    cookieStore.set("session", sessionToken, {
+    cookieStore.set(SESSION_COOKIE, sessionToken, {
       expires,
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
     });
 
     // Redirection selon le rôle
@@ -96,7 +131,7 @@ export async function login(formData: FormData) {
 
 export async function logout() {
   const cookieStore = await cookies();
-  cookieStore.delete("session");
+  cookieStore.delete(SESSION_COOKIE);
   redirect("/login");
 }
 

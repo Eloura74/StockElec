@@ -3,7 +3,7 @@ import { calculerStocksDepuisAgregats } from "@/lib/stockUtils";
 
 /**
  * Les services métier reçoivent le client Prisma en paramètre (injection) : ils s'exécutent à l'identique
- * avec le client de l'application et avec une base jetable en test.
+ * avec le client de l'application (staging protégé par staging-config) et avec une base jetable en test.
  */
 export type Db = PrismaClient;
 export type Tx = Prisma.TransactionClient;
