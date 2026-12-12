@@ -33,74 +33,99 @@ Document d'exploitation — aucune action automatique sur les données.
 - Vérifié sur base jetable : comptes identiques et stocks inchangés avant/après
   `migration-v2.sql`.
 
-## 3. Livraisons reçues avant la bascule, facture pas encore arrivée
+## 3. Cas de bascule mi-mois — traitement explicite
 
-Deux cas, traités à la main par le gérant (aucun import automatique) :
+Certaines livraisons sont potentiellement déjà reçues physiquement sans que
+leurs factures soient arrivées. Règle absolue : **aucun mouvement n'est créé
+sur la base d'une hypothèse** — tout cas douteux est signalé au gérant.
 
-- **Livraison déjà comptabilisée par l'ancien système** (un Achat existe déjà) :
-  saisir le BL avec `dejaComptabilise=true` / `origine="HISTORIQUE"` — le bon est
-  enregistré pour le suivi mais **zéro mouvement** créé (TEST 20). Quand la
-  facture arrive : rapprochement possible sur ce BL si la facture n'est pas
-  HISTORIQUE, sinon refus explicite.
-- **Livraison NON comptabilisée** (matériel reçu, jamais entré) : saisir le BL
-  normalement — la validation crée le stock. Quand la facture arrive :
-  rapprochement classique, prix régularisés.
-- **Situation ambiguë** (on ne sait pas si l'Achat existe) : NE PAS saisir.
-  Le rapprochement `FIFO_PROPOSE` marque `ambigu=true` et exige une
-  confirmation explicite du gérant (`CONFIRMATION_REQUISE`, TEST 22).
+| Cas                                                                                                         | Traitement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Livraison déjà comptabilisée** (Achat historique existant, facture ancienne traitée par l'ancien flux) | La facture source a `statutStock='HISTORIQUE'` → elle ne peut plus créer d'Achat ni de rapprochement (refus `FACTURE_HISTORIQUE`/`DEJA_COMPTABILISE`). Pour tracer le BL correspondant : saisir avec `dejaComptabilise=true` + `origine='HISTORIQUE'` → enregistrement documentaire, **zéro mouvement** (TEST 20).                                                                                                                                                                                    |
+| **B. Livraison reçue physiquement, NON comptabilisée, facture pas encore arrivée**                          | Saisir le BL normalement après la bascule → la validation crée le stock (utilisable immédiatement). Quand la facture arrive : rapprochement classique + régularisation des prix.                                                                                                                                                                                                                                                                                                                      |
+| **C. Facture mensuelle couvrant des BL d'avant ET d'après la bascule**                                      | La facture arrivant après la bascule n'est pas HISTORIQUE. Pour chaque ligne : rapprochement sur les BL saisis (cas B). Les quantités déjà comptabilisées par l'ancien système (cas A) ne doivent PAS être rapprochées sur un BL neuf — saisir ces BL en `dejaComptabilise` puis rapprocher uniquement ce qui correspond à des réceptions nouvelles. Ligne ambiguë = confirmation gérant obligatoire (`CONFIRMATION_REQUISE`, TEST 22). Facturé sans BL = écart signalé, jamais de stock automatique. |
+| **D. Facture importée automatiquement par IMAP pendant la transition**                                      | Le flux IMAP historique crée `FactureFournisseur` + lignes avec `statutStock='SANS_STOCK'` : import documentaire seul, **aucun mouvement**. Le gérant confirme ensuite (`confirmerReceptionFacture` → un seul mouvement, TEST 21) ou rapproche sur des BL existants. **Pendant la fenêtre de maintenance (§4), suspendre le cron `fetch-emails`** pour empêcher une facture d'atterrir en pleine migration ; remise en service symétrique.                                                            |
+| **E. BL historique (déjà réceptionné et comptabilisé) importé après la bascule**                            | Saisir avec `dejaComptabilise=true` + `origine='HISTORIQUE'` (cas A) → suivi sans mouvement. Si un BL est validé par erreur pour du matériel déjà stocké : `annulerBonLivraison` → mouvement compensatoire, historique conservé (TEST 23), sauf si déjà consommé (`DEJA_CONSOMME` → signalement gérant, jamais de correction silencieuse).                                                                                                                                                            |
 
-## 4. Ordre de déploiement
-
-La migration est **additive et rétrocompatible avec le code actuel** (colonnes
-et tables nouvelles, rien de modifié ni supprimé) :
-
-1. Sauvegarde restaurable (§5) — obligatoire avant toute chose.
-2. Pré-contrôles lecture seule (en-tête de `migration-v2.sql`) :
-   `SELECT COUNT(*)` sur Mouvement/FactureFournisseur (baseline),
-   `to_regclass('public."BonLivraison"')` doit être NULL,
-   vérifier `pg_locks` (aucun lock non accordé).
-3. Appliquer `docs/v22-transfert/migration-v2.sql` sur la base production
-   (hors heures de charge ; si base sollicitée : `CREATE INDEX CONCURRENTLY`
-   à la place des CREATE INDEX, un par un, hors transaction).
-4. Post-contrôles : mêmes COUNT(*) qu'en (2), stocks recalculés identiques,
-   `statutStock='HISTORIQUE'` sur les factures existantes.
-5. Déployer `integration/v2.2-bl-stock` (merge → main → Vercel).
-   **Règle** : migration AVANT le déploiement — le nouveau code attend les
-   tables V2 ; l'ancien code ignore les nouvelles colonnes (rollback possible).
-6. Vérification post-déploiement : `/livraisons/nouvelle`, saisie d'un BL de
-   test réel, annulation contrôlée.
-
-Rollback : redéployer `9462c60` (les nouvelles tables/colonnes sont ignorées
-par l'ancien code) — les données V2 restent en base, intactes, réutilisables
-au prochain déploiement.
-
-## 5. Sauvegarde restaurable
-
-### Niveau 1 — dump PostgreSQL (recommandé, restauration fidèle)
-
-```powershell
-pg_dump -h <host> -U <user> -d <base> -Fc -f stockelec-prod-YYYYMMDD.dump
-# Restauration : pg_restore -h <host> -U <user> -d <base_vierge> --clean stockelec-prod-YYYYMMDD.dump
-```
-
-Tester la restauration sur une base jetable AVANT la migration :
-`pg_restore -d base_test stockelec-prod-YYYYMMDD.dump` + comparaison des COUNT(*).
-
-### Niveau 2 — export JSON applicatif (complément)
-
-```powershell
-npm run backup   # scripts/backup-db.ts -> app/backups/backup-*.json (toutes tables V1+V2)
-```
-
-### Niveau 3 — sauvegarde planifiée existante
-
-La route `/api/cron/backup` historique reste inchangée (comportement CRON_SECRET
-conditionnel conservé dans cette fusion).
-
-## 6. Ce qui n'est PAS fait automatiquement
+## 4. Données qui ne sont PAS migrées automatiquement
 
 - Aucune réimportation d'anciennes factures.
 - Aucun recalcul destructif des stocks.
-- Aucune création rétroactive de BL pour les mouvements historiques
-  (décision gérant, cas §3).
-- Aucune activation de `ENABLE_DOCUMENT_AI` (en attente, décision séparée).
+- Aucune création rétroactive de BL (décision gérant, cas 3A/3B).
+- Aucune activation de `ENABLE_DOCUMENT_AI` (décision séparée ; la gestion
+  BL/factures est entièrement utilisable en manuel sans Gemini).
+
+## 5. Fenêtre de maintenance
+
+Date à choisir et valider avec le gérant — recommandation : **hors heures
+d'activité et idéalement en fin de cycle de facturation** (minimise le cas 3C).
+Durée estimée 30–60 min :
+
+1. Annoncer aux utilisateurs : pas de réception/validation pendant la fenêtre.
+2. Suspendre le cron `fetch-emails` (écritures IMAP) — côté Vercel Cron.
+3. Baseline lecture seule : COUNT(\*) + stocks par article
+   (SAUVEGARDE-RESTAURATION.md étape 3).
+4. Migration additive (§6).
+5. Post-contrôles : baseline identique + 20 tables + `statutStock`='HISTORIQUE'.
+6. Déploiement de la branche candidate.
+7. Validation fonctionnelle puis réactivation des crons.
+
+## 6. Ordre exact de mise en production
+
+1. **Vérification dépôt/commit** : commit validé sur `integration/v2.2-bl-stock`,
+   `git status` propre, build local OK.
+2. **Sauvegarde complète** : SAUVEGARDE-RESTAURATION.md §2 (pg_dump -Fc +
+   SHA-256 + `pg_restore --list`).
+3. **Vérification de la restauration** : §5 — restauration réelle en base
+   locale isolée + diff baseline nul.
+4. **Validation de la migration sur la copie** : §6 —
+   `psql -v ON_ERROR_STOP=1 --single-transaction -f migration-v2.sql`,
+   baseline identique, 20 tables, tests d'intégration 29/29.
+5. **Validation humaine** : GO/NO-GO explicite du gérant.
+6. **Fenêtre de maintenance** : §5 — écritures et imports maîtrisés.
+7. **Migration réelle** (après autorisation) : pré-contrôles puis même
+   commande atomique que sur la copie.
+8. **Contrôles d'intégrité** : baseline identique, factures → HISTORIQUE.
+9. **Déploiement** : merge `integration/v2.2-bl-stock` → `main` → push →
+   Vercel. Aucune migration au build Vercel.
+10. **Validation fonctionnelle** : connexion, `/livraisons/nouvelle`, BL réel
+    de faible montant, annulation contrôlée, réactivation IMAP.
+11. **Activation progressive** : réception BL + rapprochement manuel d'abord ;
+    l'analyse IA reste désactivée (`ENABLE_DOCUMENT_AI` absent).
+
+**Règle d'ordre** : migration AVANT déploiement — l'ancien code ignore les
+nouvelles colonnes (rollback avant écritures V2 possible), le nouveau code
+attend les tables V2.
+
+## 7. Retour arrière différencié
+
+Après bascule, un retour à `9462c60` n'est plus neutre : l'ancien import
+facture pourrait recréer un Achat pour du matériel déjà entré via BL.
+
+| Situation                                                                        | Stratégie                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Incident AVANT les premières écritures V2** (aucun BL validé)                  | Redéployer `9462c60` : tables V2 ignorées, inoffensives. Aucune table supprimée ; données V2 réutilisables au prochain essai.                                                                                                                  |
+| **Incident APRÈS réceptions BL** (`Mouvement.origine='BON_LIVRAISON'` existants) | Le stock reste correct. Mais bloquer tout import de facture en mode ancien pour les fournisseurs basculés (risque de second Achat) : préférer corriger en V2 ; si retour impératif, régulariser ces factures à la main, documenté cas par cas. |
+| **Incident APRÈS rapprochement de factures**                                     | Les prix régularisés vivent dans les tables V2 (ignorées par l'ancien code, non supprimées). Réimporter via l'ancien flux = doublons d'Achat : traiter chaque facture à cheval à la main ou rester en V2 et corriger.                          |
+
+**Jamais** : restaurer une sauvegarde pré-migration par-dessus une base ayant
+reçu des écritures V2 sans procédure de récupération dédiée (extraction
+préalable des tables V2 + mouvements post-bascule) et autorisation explicite.
+Aucune table V2 contenant des données ne sera supprimée pour un retour arrière.
+
+## 8. Sauvegarde restaurable
+
+Voir **SAUVEGARDE-RESTAURATION.md** (procédure complète : pg_dump -Fc,
+SHA-256, restauration réelle contrôlée en base locale isolée, baseline
+avant/après). Le script `npm run backup` (JSON) reste un complément, pas la
+sauvegarde principale.
+
+## 9. Vérifications finales avant GO
+
+- [ ] Sauvegarde `.dump` + SHA-256 + `pg_restore --list` OK
+- [ ] Restauration locale `prod_copy` : baseline identique
+- [ ] Migration sur copie : atomique, baseline identique, 20 tables, HISTORIQUE
+- [ ] Tests d'intégration 29/29 sur copie migrée
+- [ ] Date de fenêtre de maintenance validée par le gérant
+- [ ] Cron IMAP suspendu + plan de remise en service prêt
+- [ ] `JWT_SECRET` présent dans Vercel (obligatoire, jamais de repli)

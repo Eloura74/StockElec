@@ -19,8 +19,8 @@
 -- AUCUN ordre DROP / DELETE / TRUNCATE / ALTER COLUMN TYPE dans ce fichier.
 -- ============================================================================
 
--- Table technique du throttle de connexion (LOT A) — créée ici pour éviter le
--- DDL runtime (le code possède néanmoins un CREATE IF NOT EXISTS de repli).
+-- Table technique du throttle de connexion (LOT A) — créée UNIQUEMENT ici :
+-- le code applicatif n'effectue AUCUN DDL au runtime (repli mémoire si absente).
 CREATE TABLE IF NOT EXISTS "LoginAttempt" (
     "id" BIGSERIAL PRIMARY KEY,
     "username" TEXT NOT NULL,

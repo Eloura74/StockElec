@@ -9,32 +9,16 @@ import prisma from "./prisma";
  * Aucun verrouillage global par identifiant : un tiers ne peut donc pas bloquer le compte
  * d'un utilisateur légitime depuis une autre adresse.
  *
- * Persistance : table additive "LoginAttempt" (créée à la demande, CREATE ... IF NOT EXISTS,
- * jamais de suppression de données métier). Si la base est indisponible, repli sur un compteur
- * en mémoire (par instance) pour ne jamais ouvrir l'accès ni bloquer la connexion légitime.
+ * Persistance : table additive "LoginAttempt", créée UNIQUEMENT par la
+ * migration autorisée (docs/v22-transfert/migration-v2.sql). AUCUN DDL au
+ * runtime : aucune création de table au login, au démarrage ou au build.
+ * Si la table est absente (code déployé avant la migration) ou la base
+ * indisponible, repli sur un compteur en mémoire (par instance) pour ne
+ * jamais ouvrir l'accès ni bloquer la connexion légitime.
  */
 const WINDOW_MINUTES = 15;
 const MAX_PER_ACCOUNT_IP = 5;
 const MAX_PER_IP = 20;
-
-let tableReady: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!tableReady) {
-    tableReady = (async () => {
-      await prisma.$executeRawUnsafe(
-        `CREATE TABLE IF NOT EXISTS "LoginAttempt" ("id" BIGSERIAL PRIMARY KEY, "username" TEXT NOT NULL, "ip" TEXT NOT NULL, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now())`,
-      );
-      await prisma.$executeRawUnsafe(
-        `CREATE INDEX IF NOT EXISTS "LoginAttempt_ip_createdAt_idx" ON "LoginAttempt" ("ip", "createdAt")`,
-      );
-    })().catch((error) => {
-      tableReady = null;
-      throw error;
-    });
-  }
-  return tableReady;
-}
 
 const memory = new Map<string, number[]>();
 
@@ -59,7 +43,6 @@ export async function isLoginBlocked(
 ): Promise<ThrottleState> {
   const user = username.slice(0, 64);
   try {
-    await ensureTable();
     const rows = await prisma.$queryRawUnsafe<
       { byAccount: bigint; byIp: bigint }[]
     >(
@@ -91,7 +74,6 @@ export async function recordLoginFailure(
 ): Promise<void> {
   const user = username.slice(0, 64);
   try {
-    await ensureTable();
     await prisma.$executeRawUnsafe(
       `INSERT INTO "LoginAttempt" ("username", "ip") VALUES ($1, $2)`,
       user,
@@ -115,7 +97,6 @@ export async function clearLoginFailures(
   const user = username.slice(0, 64);
   memory.delete(`${user}|${ip}`);
   try {
-    await ensureTable();
     await prisma.$executeRawUnsafe(
       `DELETE FROM "LoginAttempt" WHERE "username" = $1 AND "ip" = $2`,
       user,
