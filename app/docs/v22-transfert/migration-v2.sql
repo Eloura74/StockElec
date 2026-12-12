@@ -1,3 +1,34 @@
+-- ============================================================================
+-- MIGRATION V2.2 — ADDITIVE UNIQUEMENT (StockElec production)
+-- Générée par `prisma migrate diff` (schéma prod dba9f43 -> schéma V2.2).
+-- Validée : appliquée avec succès sur PostgreSQL 16 jetable x2, diff résiduel vide.
+--
+-- PRÉ-CONTRÔLES À EXÉCUTER SUR LA BASE CIBLE AVANT APPLICATION (lecture seule) :
+--   1) SELECT COUNT(*) FROM "Mouvement"     -- baseline volumétrie
+--   2) SELECT COUNT(*) FROM "FactureFournisseur"
+--   3) SELECT to_regclass('public."BonLivraison"')  -- doit être NULL (absente)
+--   4) Vérifier aucun lock : SELECT * FROM pg_locks WHERE NOT granted;
+--
+-- COMPATIBILITÉ : toutes les nouvelles colonnes sont NULL ou à défaut constant
+-- -> écriture catalogue minimale sur PostgreSQL 12+, aucune réécriture de table.
+-- Les @@unique portent sur des colonnes nouvelles (NULL partout) : aucun conflit
+-- de doublon possible sur les données existantes.
+--
+-- APPLICATION : hors heures de charge. Si la base est sollicitée, remplacer les
+-- CREATE INDEX par CREATE INDEX CONCURRENTLY (hors transaction, un par un).
+-- AUCUN ordre DROP / DELETE / TRUNCATE / ALTER COLUMN TYPE dans ce fichier.
+-- ============================================================================
+
+-- Table technique du throttle de connexion (LOT A) — créée ici pour éviter le
+-- DDL runtime (le code possède néanmoins un CREATE IF NOT EXISTS de repli).
+CREATE TABLE IF NOT EXISTS "LoginAttempt" (
+    "id" BIGSERIAL PRIMARY KEY,
+    "username" TEXT NOT NULL,
+    "ip" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS "LoginAttempt_ip_createdAt_idx" ON "LoginAttempt" ("ip", "createdAt");
+
 -- AlterTable
 ALTER TABLE "Mouvement" ADD COLUMN     "cleIdempotence" TEXT,
 ADD COLUMN     "ligneLivraisonId" TEXT,
