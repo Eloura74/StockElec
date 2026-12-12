@@ -1,5 +1,8 @@
 // Tests navigateur réel (Playwright Chromium) — formulaire de connexion complet.
-import { chromium } from "playwright";
+import { createRequire } from "node:module";
+import path from "node:path";
+const require = createRequire(path.resolve(".diag/package.json"));
+const { chromium } = require("playwright");
 
 const BASE = "http://127.0.0.1:3210";
 const ok = (n, c, x = "") =>

@@ -10,10 +10,20 @@ const BASE = process.argv[2] || "http://localhost:3999";
 const PWD = process.env.E2E_PASSWORD || "E2e-local-only-1234";
 const OUT = path.resolve("docs/captures");
 fs.mkdirSync(OUT, { recursive: true });
+const testDbUrl =
+  process.env.TEST_DATABASE_URL ||
+  "postgresql://test:test_only_local@127.0.0.1:5544/stockelec_test";
+const testDb = new URL(testDbUrl);
+if (
+  !["127.0.0.1", "localhost"].includes(testDb.hostname) ||
+  testDb.pathname !== "/stockelec_test"
+) {
+  throw new Error("E2E refusé : base non locale ou nom de base inattendu.");
+}
 const db = new PrismaClient({
   datasources: {
     db: {
-      url: "postgresql://test:test_only_local@127.0.0.1:5544/stockelec_test",
+      url: testDbUrl,
     },
   },
 });
@@ -113,7 +123,7 @@ const attendre = async (fn, ms = 12000) => {
   }
   return false;
 };
-const browser = await chromium.launch({ channel: "msedge" });
+const browser = await chromium.launch();
 try {
   async function connexion(user, viewport = { width: 1280, height: 800 }) {
     const ctx = await browser.newContext({ viewport });

@@ -12,11 +12,21 @@ const OUT = path.resolve("docs/captures");
 fs.mkdirSync(OUT, { recursive: true });
 
 const env = {};
-for (const line of fs
-  .readFileSync(path.resolve(".env.staging-credentials"), "utf8")
-  .split(/\r?\n/)) {
-  const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
-  if (m) env[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+const credFile = path.resolve(".env.staging-credentials");
+if (fs.existsSync(credFile)) {
+  for (const line of fs.readFileSync(credFile, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+    if (m) env[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
+env.APP_ADMIN_USERNAME =
+  process.env.APP_ADMIN_USERNAME || env.APP_ADMIN_USERNAME;
+env.APP_ADMIN_PASSWORD =
+  process.env.APP_ADMIN_PASSWORD || env.APP_ADMIN_PASSWORD;
+if (!env.APP_ADMIN_USERNAME || !env.APP_ADMIN_PASSWORD) {
+  throw new Error(
+    "Identifiants de test absents : définir APP_ADMIN_USERNAME/APP_ADMIN_PASSWORD.",
+  );
 }
 const require = createRequire(path.resolve(".diag/package.json"));
 const { chromium } = require("playwright");
