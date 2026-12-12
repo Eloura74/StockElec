@@ -196,7 +196,7 @@ export function ReceptionClient({
   const handleValider = async () => {
     if (sourceDocument) {
       toast.error(
-        "Entrée en stock bloquée pour les lignes extraites d'un document : recopiez-les dans un Excel/CSV ou saisissez-les manuellement.",
+        "Entrée en stock bloquée pour un document analysé : réceptionnez ce BL dans Livraisons → Nouvelle réception (/livraisons/nouvelle).",
       );
       return;
     }
@@ -297,8 +297,7 @@ export function ReceptionClient({
             Glissez votre Bon de Livraison (PDF, photo) ou fichier Excel/CSV ici
           </h3>
           <p className="text-xs sm:text-sm text-slate-400 dark:text-slate-500 max-w-md">
-            PDF/photo : les lignes sont reconnues par analyse documentaire
-            (aucun enregistrement). Excel/CSV : les colonnes{" "}
+            Excel/CSV : les colonnes{" "}
             <span className="font-semibold text-slate-600 dark:text-slate-300">
               Référence
             </span>
@@ -310,9 +309,18 @@ export function ReceptionClient({
             <span className="font-semibold text-slate-600 dark:text-slate-300">
               Quantité
             </span>{" "}
-            sont détectées automatiquement. Dans les deux cas, vous validez
-            avant toute entrée en stock.
+            sont détectées automatiquement, avec validation avant toute entrée
+            en stock. PDF/photo : prévisualisation des lignes reconnues (aucun
+            enregistrement).
           </p>
+          <Link
+            href="/livraisons/nouvelle"
+            onClick={(e) => e.stopPropagation()}
+            className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline z-10"
+          >
+            Réceptionner un BL PDF ou photographié :{" "}
+            <span className="font-bold">Livraisons → Nouvelle réception</span>
+          </Link>
           <a
             href="data:text/csv;charset=utf-8,Reference,Designation,Quantite%0AEX-123,Article%20Exemple,10"
             download="Modele_Import_Stock.csv"
@@ -338,9 +346,16 @@ export function ReceptionClient({
               </p>
               {sourceDocument && (
                 <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
-                  Limitation : l'entrée en stock depuis un document est
-                  désactivée (anti-doublon BL ↔ facture). Corrigez puis recopiez
-                  ces lignes via Excel/CSV ou en saisie manuelle.
+                  L'entrée en stock depuis un document analysé est bloquée
+                  (anti-doublon BL ↔ facture).{" "}
+                  <Link
+                    href="/livraisons/nouvelle"
+                    className="underline font-bold"
+                  >
+                    Réceptionnez ce BL dans Livraisons → Nouvelle réception
+                  </Link>{" "}
+                  : ce parcours importe le document, contrôle les lignes et crée
+                  le bon de livraison avec l'entrée en stock correspondante.
                 </p>
               )}
             </div>
@@ -494,7 +509,7 @@ export function ReceptionClient({
               }
               title={
                 sourceDocument
-                  ? "Entrée en stock bloquée pour un document analysé (anti-doublon)"
+                  ? "Document analysé : réception dans Livraisons → Nouvelle réception"
                   : undefined
               }
               className="bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 text-white font-bold text-xs py-3 px-6 rounded-xl disabled:opacity-40 flex items-center gap-2 transition-all cursor-pointer tactile-btn"
