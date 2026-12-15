@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "./auth";
 import prisma from "./prisma";
@@ -10,6 +11,13 @@ export type AuthorizedSession = {
   role: Role;
 };
 
+const lireCompte = cache((userId: string) =>
+  prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, role: true },
+  }),
+);
+
 /**
  * Contrôle d'autorisation unique pour les Server Actions et les routes API.
  * - la session JWT doit être valide ;
@@ -21,10 +29,7 @@ async function authorize(allowed: readonly Role[]): Promise<AuthorizedSession> {
   const session = await getSession();
   if (!session?.userId) throw new Error("Non autorisé");
 
-  const user = await prisma.user.findUnique({
-    where: { id: String(session.userId) },
-    select: { id: true, username: true, role: true },
-  });
+  const user = await lireCompte(String(session.userId));
   if (!user) throw new Error("Non autorisé");
 
   const role = user.role as Role;
