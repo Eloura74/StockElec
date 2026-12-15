@@ -10,11 +10,7 @@ import {
   CheckCircle2,
   ExternalLink,
 } from "lucide-react";
-import {
-  BonLivraisonData,
-  buildBonLivraisonPdf,
-  partagerBonLivraison,
-} from "@/lib/generateBonLivraisonPdf";
+import type { BonLivraisonData } from "@/lib/generateBonLivraisonPdf";
 import { toast } from "sonner";
 
 interface BonLivraisonModalProps {
@@ -37,9 +33,13 @@ export function BonLivraisonModal({
     0,
   );
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setIsGenerating(true);
     try {
+      // Chargement à la demande : jsPDF n'entre pas dans le bundle initial.
+      const { buildBonLivraisonPdf } = await import(
+        "@/lib/generateBonLivraisonPdf"
+      );
       const { save } = buildBonLivraisonPdf(data);
       save();
       toast.success("Bon de livraison PDF téléchargé !");
@@ -54,6 +54,9 @@ export function BonLivraisonModal({
   const handleShare = async () => {
     setIsGenerating(true);
     try {
+      const { partagerBonLivraison } = await import(
+        "@/lib/generateBonLivraisonPdf"
+      );
       await partagerBonLivraison(data);
     } catch (e) {
       console.error(e);
@@ -138,7 +141,7 @@ export function BonLivraisonModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <button
             type="button"
-            onClick={handleDownload}
+            onClick={() => void handleDownload()}
             disabled={isGenerating}
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 font-bold text-xs shadow-md active:scale-95 transition-all cursor-pointer"
           >
@@ -148,7 +151,7 @@ export function BonLivraisonModal({
 
           <button
             type="button"
-            onClick={handleShare}
+            onClick={() => void handleShare()}
             disabled={isGenerating}
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md active:scale-95 transition-all cursor-pointer"
           >

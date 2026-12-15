@@ -71,7 +71,7 @@ export default async function RootLayout({
               {/* Fond d'ambiance CédricElec haute définition (filigrane subtil) */}
               <div
                 className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat opacity-[0.04] dark:opacity-[0.09] transition-opacity duration-500"
-                style={{ backgroundImage: `url('/images/cedricelec_bg.jpg')` }}
+                style={{ backgroundImage: `url('/images/cedricelec_bg.webp')` }}
               />
               <div className="relative z-10 w-full min-w-0 max-w-full">
                 {showSidebar && <TopContextBar />}

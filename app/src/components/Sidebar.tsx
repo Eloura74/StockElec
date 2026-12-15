@@ -54,7 +54,11 @@ export function Sidebar() {
   // Préchargement à l'intention : le survol (desktop) ou le premier contact
   // tactile (mobile) déclenche le prefetch RSC de la route cible. Les liens
   // restent prefetch={false} pour ne pas précharger 16 routes au chargement.
+  // /chantiers est exclu : son rendu peut atteindre un fallback
+  // assurerColonneAdresse (ALTER TABLE IF NOT EXISTS) — aucune écriture ne
+  // doit pouvoir être déclenchée par un survol sans navigation réelle.
   const prefetchTarget = (href: string) => {
+    if (href === "/chantiers") return;
     if (href !== pathname) router.prefetch(href);
   };
   const { setIsSettingsOpen, currentThemeConfig, mounted } = useCyberTheme();
@@ -157,7 +161,7 @@ export function Sidebar() {
           >
             <div className="h-9 w-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 group-hover:scale-105 transition-transform shrink-0 bg-slate-900">
               <img
-                src="/images/cedricelec_badge.jpg"
+                src="/images/cedricelec_badge.webp"
                 alt="CédricElec"
                 className="h-full w-full object-cover"
               />
@@ -364,7 +368,7 @@ export function Sidebar() {
             >
               <div className="h-8.5 w-8.5 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 shrink-0 bg-slate-900">
                 <img
-                  src="/images/cedricelec_badge.jpg"
+                  src="/images/cedricelec_badge.webp"
                   alt="CédricElec"
                   className="h-full w-full object-cover"
                 />

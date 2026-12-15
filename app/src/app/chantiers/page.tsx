@@ -11,18 +11,10 @@ export const dynamic = "force-dynamic"
 export default async function ChantiersPage() {
   const [chantiers, adressesMap] = await Promise.all([
     prisma.chantier.findMany({
-      select: {
-        id: true,
-        nom: true,
-        statut: true,
+      include: { 
         mouvements: {
-          select: {
-            articleId: true,
-            type: true,
-            quantite: true,
-            article: { select: { prixUnitaire: true } },
-          },
-        },
+          include: { article: true }
+        } 
       },
       orderBy: { createdAt: 'desc' }
     }),

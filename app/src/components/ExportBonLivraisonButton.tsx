@@ -2,7 +2,7 @@
 
 import React, { useState } from "react"
 import { FileDown, Share2, MessageCircle, ChevronDown } from "lucide-react"
-import { buildBonLivraisonPdf, partagerBonLivraison, BonLivraisonData } from "@/lib/generateBonLivraisonPdf"
+import type { BonLivraisonData } from "@/lib/generateBonLivraisonPdf"
 import { toast } from "sonner"
 
 export function ExportBonLivraisonButton({
@@ -31,10 +31,14 @@ export function ExportBonLivraisonButton({
     }
   }
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setLoading(true)
     try {
       const data = prepareData()
+      // Chargement à la demande : jsPDF n'entre pas dans le bundle initial.
+      const { buildBonLivraisonPdf } = await import(
+        "@/lib/generateBonLivraisonPdf"
+      )
       const { save } = buildBonLivraisonPdf(data)
       save()
       toast.success("Bon de livraison PDF téléchargé !")
@@ -51,6 +55,9 @@ export function ExportBonLivraisonButton({
     setLoading(true)
     try {
       const data = prepareData()
+      const { partagerBonLivraison } = await import(
+        "@/lib/generateBonLivraisonPdf"
+      )
       await partagerBonLivraison(data)
     } catch (e) {
       console.error(e)
@@ -78,7 +85,7 @@ export function ExportBonLivraisonButton({
       <div className="inline-flex rounded-xl shadow-2xs border border-slate-200/80 dark:border-white/10 overflow-hidden bg-white dark:bg-[#111622]">
         <button
           type="button"
-          onClick={handleDownload}
+          onClick={() => void handleDownload()}
           disabled={loading || materielDeploye.length === 0}
           className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors disabled:opacity-50 cursor-pointer"
         >
@@ -100,7 +107,7 @@ export function ExportBonLivraisonButton({
         <div className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-[#111622] border border-slate-200/80 dark:border-white/10 rounded-2xl shadow-xl z-30 py-1 text-xs animate-in fade-in zoom-in-95">
           <button
             type="button"
-            onClick={handleDownload}
+            onClick={() => void handleDownload()}
             className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-white/[0.04] flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium"
           >
             <FileDown className="w-4 h-4 text-blue-500" />
@@ -109,7 +116,7 @@ export function ExportBonLivraisonButton({
 
           <button
             type="button"
-            onClick={handleShare}
+            onClick={() => void handleShare()}
             className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-white/[0.04] flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium"
           >
             <Share2 className="w-4 h-4 text-indigo-500" />

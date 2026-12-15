@@ -39,7 +39,7 @@ export default function LoginPage() {
       {/* Fond d'écran CédricElec haute définition avec filtre sombre & verre dépoli */}
       <div
         className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-30 dark:opacity-45 pointer-events-none"
-        style={{ backgroundImage: `url('/images/cedricelec_bg.jpg')` }}
+        style={{ backgroundImage: `url('/images/cedricelec_bg.webp')` }}
       />
       <div className="absolute inset-0 bg-slate-950/75 dark:bg-[#070b12]/80 backdrop-blur-[2px] pointer-events-none" />
 
@@ -52,7 +52,7 @@ export default function LoginPage() {
         {/* Logo CédricElec Prestige */}
         <div className="inline-flex items-center justify-center h-16 w-16 rounded-2xl overflow-hidden ring-2 ring-white/15 shadow-xl mx-auto mb-4 bg-slate-900">
           <img
-            src="/images/cedricelec_badge.jpg"
+            src="/images/cedricelec_badge.webp"
             alt="CédricElec"
             className="h-full w-full object-cover"
           />

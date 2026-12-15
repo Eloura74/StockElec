@@ -9,7 +9,6 @@ import {
   Download,
   X,
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import {
   validerReceptionMagique,
   verifierReferencesConnues,
@@ -119,6 +118,8 @@ export function ReceptionClient({
     reader.onload = async (evt) => {
       try {
         const bstr = evt.target?.result;
+        // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+        const XLSX = await import("xlsx");
         const wb = XLSX.read(bstr, { type: "binary" });
         const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];

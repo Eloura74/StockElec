@@ -98,7 +98,7 @@ export default async function DepartMatinPage() {
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200 dark:ring-white/10 shrink-0 bg-slate-900">
             <img
-              src="/images/cedricelec_badge.jpg"
+              src="/images/cedricelec_badge.webp"
               alt="CédricElec"
               className="h-full w-full object-cover"
             />

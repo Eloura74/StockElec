@@ -3,7 +3,7 @@
 import { useState, useTransition, useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import * as XLSX from "xlsx"
+import type * as XLSXTypes from "xlsx"
 import {
   FileSpreadsheet,
   Upload,
@@ -48,7 +48,7 @@ export function ImportArticlesClient() {
 
   // Données du classeur
   const [fichier, setFichier] = useState<File | null>(null)
-  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null)
+  const [workbook, setWorkbook] = useState<XLSXTypes.WorkBook | null>(null)
   const [sheetNames, setSheetNames] = useState<string[]>([])
   const [selectedSheet, setSelectedSheet] = useState<string>("")
   const [rawRows, setRawRows] = useState<unknown[][]>([])
@@ -87,8 +87,10 @@ export function ImportArticlesClient() {
     try {
       setFichier(file)
       const data = await file.arrayBuffer()
+      // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+      const XLSX = await import("xlsx")
       const isCsv = /\.(csv|txt|tsv)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/plain"
-      let wb: XLSX.WorkBook
+      let wb: XLSXTypes.WorkBook
       if (isCsv) {
         let text: string
         try {
@@ -107,14 +109,14 @@ export function ImportArticlesClient() {
       // Sélection de la première feuille ou de la feuille 'Articles' par défaut
       const defaultSheet = wb.SheetNames.includes("Articles") ? "Articles" : wb.SheetNames[0]
       setSelectedSheet(defaultSheet)
-      chargerFeuille(wb, defaultSheet)
+      chargerFeuille(XLSX, wb, defaultSheet)
     } catch (err: any) {
       console.error(err)
       toast.error("Impossible de lire ce fichier Excel : " + (err?.message || "format invalide"))
     }
   }
 
-  const chargerFeuille = (wb: XLSX.WorkBook, sheetName: string) => {
+  const chargerFeuille = (XLSX: typeof XLSXTypes, wb: XLSXTypes.WorkBook, sheetName: string) => {
     const ws = wb.Sheets[sheetName]
     if (!ws) return
     const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }) as unknown[][]
@@ -133,9 +135,9 @@ export function ImportArticlesClient() {
   }
 
   // Changement d'onglet dans le classeur
-  const handleSheetChange = (sheetName: string) => {
+  const handleSheetChange = async (sheetName: string) => {
     setSelectedSheet(sheetName)
-    if (workbook) chargerFeuille(workbook, sheetName)
+    if (workbook) chargerFeuille(await import("xlsx"), workbook, sheetName)
   }
 
   // Mise à jour manuelle d'un champ du mapping
@@ -259,7 +261,8 @@ export function ImportArticlesClient() {
   }
 
   // Télécharger un modèle Excel exemple
-  const telechargerModele = () => {
+  const telechargerModele = async () => {
+    const XLSX = await import("xlsx")
     const wb = XLSX.utils.book_new()
     const exemples = [
       {
@@ -335,7 +338,7 @@ export function ImportArticlesClient() {
 
         <button
           type="button"
-          onClick={telechargerModele}
+          onClick={() => void telechargerModele()}
           className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-700 dark:text-zinc-200 hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors"
         >
           <Download className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -425,7 +428,7 @@ export function ImportArticlesClient() {
                 <label className="text-xs font-medium text-gray-600 dark:text-zinc-300">Feuille :</label>
                 <select
                   value={selectedSheet}
-                  onChange={(e) => handleSheetChange(e.target.value)}
+                  onChange={(e) => void handleSheetChange(e.target.value)}
                   className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs text-gray-900 dark:text-zinc-100"
                 >
                   {sheetNames.map((s) => (

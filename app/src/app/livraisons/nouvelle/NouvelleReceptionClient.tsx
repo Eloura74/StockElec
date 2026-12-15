@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { Camera, FileUp, Loader2, Plus, ScanLine, Trash2 } from "lucide-react";
 
@@ -237,6 +236,8 @@ export function NouvelleReceptionClient({
       for (const brut of Array.from(fichiers)) {
         const nom = brut.name.toLowerCase();
         if (/\.(xlsx|xls|csv)$/.test(nom)) {
+          // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+          const XLSX = await import("xlsx");
           const wb = XLSX.read(await brut.arrayBuffer(), { type: "array" });
           const rows = XLSX.utils.sheet_to_json<unknown[]>(
             wb.Sheets[wb.SheetNames[0]],

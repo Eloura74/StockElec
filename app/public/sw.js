@@ -16,7 +16,7 @@ const PRECACHE_URLS = [
   "/manifest.json",
   "/icon-192x192.png",
   "/icon-512x512.png",
-  "/images/cedricelec_bg.jpg",
+  "/images/cedricelec_bg.webp",
 ];
 
 self.addEventListener("install", (event) => {
