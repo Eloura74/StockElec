@@ -13,6 +13,7 @@ import Link from "next/link";
 import { login } from "@/app/actions/auth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { purgeLocalSessionData } from "@/lib/offline-sync";
+import { perfMark } from "@/lib/perf-marks";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export default function LoginPage() {
     setIsPending(true);
     setError(null);
     const formData = new FormData(e.currentTarget);
+    perfMark("login:submit");
     const res = await login(formData);
     if (res?.error) {
       setError(res.error);

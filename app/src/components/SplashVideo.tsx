@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { perfMark, perfSummary } from "@/lib/perf-marks";
 
 const SPLASH_KEY = "stockelec_splash_seen_v2";
 const MAX_DURATION_MS = 15000;
@@ -45,7 +46,10 @@ export function SplashVideo() {
   const [needTapToPlay, setNeedTapToPlay] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const dismiss = useCallback(() => setState("fading"), []);
+  const dismiss = useCallback(() => {
+    perfMark("splash:dismiss");
+    setState("fading");
+  }, []);
 
   // Une seule fois par session : marque le splash comme vu quand il s'affiche
   useEffect(() => {
@@ -59,12 +63,16 @@ export function SplashVideo() {
 
   // Retire le nœud du DOM une fois le fondu terminé
   const handleTransitionEnd = () => {
-    if (state === "fading") setState("hidden");
+    if (state === "fading") {
+      perfMark("splash:hidden");
+      setState("hidden");
+      perfSummary();
+    }
   };
 
   const tryPlay = useCallback(() => {
     const video = videoRef.current;
-    if (!video || !video.paused) return;
+    if (!video || !video.paused || !video.currentSrc) return;
     // React n'applique pas toujours muted/playsInline au DOM : on force
     video.muted = true;
     video.defaultMuted = true;
@@ -81,8 +89,14 @@ export function SplashVideo() {
 
   useEffect(() => {
     if (state !== "visible") return;
+    perfMark("splash:mount");
 
     const video = videoRef.current;
+    // La source n'est affectée qu'après le montage (post-hydratation, de façon
+    // impérative) : le navigateur télécharge d'abord les chunks JS du dashboard,
+    // puis la vidéo. Le src SSR de 7,5 Mo monopolisait la bande passante et
+    // retardait l'initialisation du tableau de bord.
+    if (video && !video.currentSrc) video.src = "/video.mp4";
     tryPlay();
 
     // Retente quand la vidéo est prête (play() peut être rejeté si appelé trop tôt)
@@ -132,15 +146,21 @@ export function SplashVideo() {
     >
       <video
         ref={videoRef}
-        src="/video.mp4"
         muted
         playsInline
         autoPlay
         preload="auto"
         {...{ "webkit-playsinline": "true" }}
-        onEnded={dismiss}
+        onLoadedData={() => perfMark("video:loadeddata")}
+        onEnded={() => {
+          perfMark("video:ended");
+          dismiss();
+        }}
         onError={dismiss}
-        onPlaying={() => setNeedTapToPlay(false)}
+        onPlaying={() => {
+          perfMark("video:playing");
+          setNeedTapToPlay(false);
+        }}
         className="h-full w-full object-contain"
       />
 

@@ -25,6 +25,7 @@ import {
   ExternalLink
 } from "lucide-react";
 import { ExportExcelComptableButton } from "@/components/ExportExcelComptableButton";
+import { perfMark, perfSummary } from "@/lib/perf-marks";
 
 // recharts est volumineux : le graphique se charge dans un chunk séparé
 // pendant que le reste du tableau de bord est déjà interactif.
@@ -154,6 +155,16 @@ export function DynamicDashboardClient({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [drawerOpen]);
+
+  // Instrumentation : hydratation et premier affichage interactif.
+  useEffect(() => {
+    perfMark("dashboard:hydrated");
+    const raf = requestAnimationFrame(() => {
+      perfMark("dashboard:usable");
+      perfSummary();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   // Date actuelle formatée
   const todayFormatted = new Intl.DateTimeFormat("fr-FR", {
