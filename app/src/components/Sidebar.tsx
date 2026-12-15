@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Home,
   Package,
@@ -44,11 +44,19 @@ interface NavSection {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
     from: string;
     to: string;
   } | null>(null);
+
+  // Préchargement à l'intention : le survol (desktop) ou le premier contact
+  // tactile (mobile) déclenche le prefetch RSC de la route cible. Les liens
+  // restent prefetch={false} pour ne pas précharger 16 routes au chargement.
+  const prefetchTarget = (href: string) => {
+    if (href !== pathname) router.prefetch(href);
+  };
   const { setIsSettingsOpen, currentThemeConfig, mounted } = useCyberTheme();
 
   const isNavigating =
@@ -143,6 +151,8 @@ export function Sidebar() {
         <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.01]">
           <Link
             href="/"
+            prefetch={false}
+            onMouseEnter={() => prefetchTarget("/")}
             className="flex items-center gap-3 group focus:outline-none"
           >
             <div className="h-9 w-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 group-hover:scale-105 transition-transform shrink-0 bg-slate-900">
@@ -212,6 +222,7 @@ export function Sidebar() {
                       key={link.href}
                       href={link.href}
                       prefetch={false}
+                      onMouseEnter={() => prefetchTarget(link.href)}
                       onClick={() =>
                         setPendingNav({ from: pathname, to: link.href })
                       }
@@ -388,6 +399,7 @@ export function Sidebar() {
             <Link
               href="/depart-matin"
               prefetch={false}
+              onTouchStart={() => prefetchTarget("/depart-matin")}
               onClick={() => setIsOpen(false)}
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-sm transition-all"
             >
@@ -438,6 +450,7 @@ export function Sidebar() {
                         key={link.href}
                         href={link.href}
                         prefetch={false}
+                        onTouchStart={() => prefetchTarget(link.href)}
                         onClick={() => {
                           setPendingNav({ from: pathname, to: link.href });
                           setIsOpen(false);

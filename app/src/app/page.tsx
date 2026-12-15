@@ -18,8 +18,25 @@ export default async function Home() {
     prisma.article.count(),
     prisma.chantier.count({ where: { statut: "Actif" } }),
     prisma.chantier.findMany({
-      include: {
-        mouvements: { include: { article: true } },
+      select: {
+        id: true,
+        nom: true,
+        statut: true,
+        adresse: true,
+        mouvements: {
+          select: {
+            articleId: true,
+            type: true,
+            quantite: true,
+            article: {
+              select: {
+                reference: true,
+                designation: true,
+                prixUnitaire: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -28,7 +45,11 @@ export default async function Home() {
         date: { gte: septJoursAvant },
         type: { in: ["Depart", "Consomme"] },
       },
-      include: { article: true },
+      select: {
+        date: true,
+        quantite: true,
+        article: { select: { designation: true } },
+      },
     }),
   ]);
 

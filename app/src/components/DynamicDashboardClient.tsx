@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { 
   Package, 
   Truck, 
@@ -23,8 +24,15 @@ import {
   Sparkles,
   ExternalLink
 } from "lucide-react";
-import { DashboardCharts } from "@/components/DashboardCharts";
 import { ExportExcelComptableButton } from "@/components/ExportExcelComptableButton";
+
+// recharts est volumineux : le graphique se charge dans un chunk séparé
+// pendant que le reste du tableau de bord est déjà interactif.
+const DashboardCharts = dynamic(
+  () =>
+    import("@/components/DashboardCharts").then((m) => m.DashboardCharts),
+  { ssr: true },
+);
 
 interface ChantierItem {
   id: string;

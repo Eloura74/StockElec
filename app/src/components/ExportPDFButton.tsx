@@ -3,17 +3,20 @@
 import { useState } from "react"
 import { Download } from "lucide-react"
 import { calculerStockArticle } from "@/lib/stockUtils"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
 import { toast } from "sonner"
 
 export function ExportPDFButton({ articles }: { articles: any[] }) {
   const [isExporting, setIsExporting] = useState(false)
 
-  const handleExport = () => {
+  const handleExport = async () => {
     setIsExporting(true)
     
     try {
+      // Chargement à la demande : jsPDF n'entre pas dans le bundle initial.
+      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ])
       const doc = new jsPDF("landscape") // Format paysage pour plus de colonnes
 
       // Titre
@@ -85,7 +88,7 @@ export function ExportPDFButton({ articles }: { articles: any[] }) {
 
   return (
     <button 
-      onClick={handleExport} 
+      onClick={() => void handleExport()} 
       disabled={isExporting}
       className="flex items-center gap-2 bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-4 py-2 rounded-lg font-medium hover:bg-slate-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50"
     >

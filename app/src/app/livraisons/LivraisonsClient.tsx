@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import * as XLSX from "xlsx";
 import { Download, FileText, Plus, Search } from "lucide-react";
 import type { BonResume, FiltresLivraisons } from "@/app/actions/livraisons";
 import { Badge, Carte, EnTete, Kpi, LIBELLE_ETAT, classeBouton, classeChamp, dateFr, euro } from "@/components/v2/ui";
@@ -25,7 +24,9 @@ type Synthese = {
 } | null;
 
 export function LivraisonsClient({ bons, synthese, erreur, filtres, chantiers }: { bons: BonResume[]; synthese: Synthese; erreur: string | null; filtres: FiltresLivraisons; chantiers: { id: string; nom: string }[] }) {
-  const exporter = () => {
+  const exporter = async () => {
+    // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+    const XLSX = await import("xlsx");
     const lignes = bons.map((b) => ({
       "N° bon": b.numero,
       Fournisseur: b.fournisseur,

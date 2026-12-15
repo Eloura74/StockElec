@@ -1,7 +1,6 @@
 "use client"
 
 import { FileSpreadsheet } from "lucide-react"
-import * as XLSX from "xlsx"
 
 export function ExportExcelComptableButton({ 
   dataDepot, 
@@ -10,7 +9,9 @@ export function ExportExcelComptableButton({
   dataDepot: any[], 
   dataChantiers: any[] 
 }) {
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+    const XLSX = await import("xlsx")
     const wb = XLSX.utils.book_new()
     
     // Onglet Dépôt
@@ -28,7 +29,7 @@ export function ExportExcelComptableButton({
   return (
     <button 
       type="button"
-      onClick={exportExcel}
+      onClick={() => void exportExcel()}
       className="bg-white dark:bg-[#111622] hover:bg-slate-50 dark:hover:bg-[#161d2d] text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-white/10 px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shadow-2xs cursor-pointer"
     >
       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />

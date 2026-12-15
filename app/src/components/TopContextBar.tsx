@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import dynamic from "next/dynamic"
+import { usePathname, useRouter } from "next/navigation"
 import {
   ChevronRight,
   Home,
@@ -14,8 +15,14 @@ import {
   Camera,
   Sparkles,
 } from "lucide-react"
-import { PhotoScannerModal, type PhotoDetectedItem } from "./PhotoScannerModal"
 import { toast } from "sonner"
+import type { PhotoDetectedItem } from "./PhotoScannerModal"
+
+// La modale photo (caméra + envoi multipart) n'est chargée qu'à la demande.
+const PhotoScannerModal = dynamic(
+  () => import("./PhotoScannerModal").then((m) => m.PhotoScannerModal),
+  { ssr: false }
+)
 
 const ROUTE_META: Record<string, { section: string; label: string }> = {
   "/": { section: "Pilotage", label: "Tableau de bord" },
@@ -38,7 +45,13 @@ const ROUTE_META: Record<string, { section: string; label: string }> = {
 
 export function TopContextBar() {
   const pathname = usePathname()
+  const router = useRouter()
   const [isOnline, setIsOnline] = useState(true)
+
+  // Préchargement à l'intention : survol uniquement, lecture seule.
+  const prefetchTarget = (href: string) => {
+    if (href !== pathname) router.prefetch(href)
+  }
   const [isPhotoOpen, setIsPhotoOpen] = useState(false)
 
   const handlePhotoValidated = (items: PhotoDetectedItem[]) => {
@@ -76,6 +89,7 @@ export function TopContextBar() {
         <Link
           href="/"
           prefetch={false}
+          onMouseEnter={() => prefetchTarget("/")}
           className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 transition-colors"
           title="Tableau de bord"
         >
@@ -107,6 +121,7 @@ export function TopContextBar() {
         <Link
           href="/inventaire"
           prefetch={false}
+          onMouseEnter={() => prefetchTarget("/inventaire")}
           className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-[#111622] border border-slate-200/80 dark:border-white/[0.08] hover:border-blue-400 dark:hover:border-blue-500/40 hover:text-blue-600 dark:hover:text-blue-300 shadow-2xs transition-all"
           title="Ouvrir Scan & Inventaire"
         >
@@ -117,6 +132,7 @@ export function TopContextBar() {
         <Link
           href="/depart-matin"
           prefetch={false}
+          onMouseEnter={() => prefetchTarget("/depart-matin")}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-[#111622] border border-slate-200/80 dark:border-white/[0.08] hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-600 dark:hover:text-emerald-300 shadow-2xs transition-all"
           title="Mode Départ Camion"
         >
@@ -158,12 +174,14 @@ export function TopContextBar() {
         </div>
       </div>
 
-      <PhotoScannerModal
-        isOpen={isPhotoOpen}
-        onClose={() => setIsPhotoOpen(false)}
-        onValidateItems={handlePhotoValidated}
-        contexte="DEPOT"
-      />
+      {isPhotoOpen && (
+        <PhotoScannerModal
+          isOpen={isPhotoOpen}
+          onClose={() => setIsPhotoOpen(false)}
+          onValidateItems={handlePhotoValidated}
+          contexte="DEPOT"
+        />
+      )}
     </div>
   )
 }

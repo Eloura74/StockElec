@@ -52,9 +52,6 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
 
 interface FournisseursClientProps {
@@ -556,7 +553,9 @@ export function FournisseursClient({
   };
 
   // EXPORT EXCEL COMPTABLE
-  const exportExcelComptable = () => {
+  const exportExcelComptable = async () => {
+    // Chargement à la demande : xlsx n'entre pas dans le bundle initial.
+    const XLSX = await import("xlsx");
     const rows: any[] = [];
 
     filteredFactures.forEach((facture) => {
@@ -634,8 +633,13 @@ export function FournisseursClient({
   };
 
   // EXPORT PDF RENDU FINAL
-  const exportPDFComptable = () => {
+  const exportPDFComptable = async () => {
     try {
+      // Chargement à la demande : jsPDF n'entre pas dans le bundle initial.
+      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
       const doc = new jsPDF("landscape");
       doc.setFontSize(18);
       doc.text("Rapport d'analyse des factures", 14, 22);
@@ -1305,14 +1309,14 @@ export function FournisseursClient({
 
             <div className="flex gap-2">
               <button
-                onClick={exportExcelComptable}
+                onClick={() => void exportExcelComptable()}
                 className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 rounded-xl transition-all shadow-md active:scale-95 self-start md:self-auto"
                 title="Exporter au format Excel avec toutes les colonnes comptables"
               >
                 <Download className="h-4 w-4" /> Excel
               </button>
               <button
-                onClick={exportPDFComptable}
+                onClick={() => void exportPDFComptable()}
                 className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2.5 rounded-xl transition-all shadow-md active:scale-95 self-start md:self-auto"
                 title="Exporter au format PDF le rendu final"
               >

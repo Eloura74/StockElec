@@ -1,10 +1,16 @@
 "use client"
 
 import { useState } from "react"
+import dynamic from "next/dynamic"
 import { Search, ScanBarcode, Box, CheckCircle2 } from "lucide-react"
 import { corrigerStock } from "@/app/actions/inventaire"
-import { BarcodeScanner } from "@/components/BarcodeScanner"
 import { toast } from "sonner"
+
+// html5-qrcode n'est téléchargé qu'à l'ouverture du scanner.
+const BarcodeScanner = dynamic(
+  () => import("@/components/BarcodeScanner").then((m) => m.BarcodeScanner),
+  { ssr: false },
+)
 
 type Article = {
   id: string

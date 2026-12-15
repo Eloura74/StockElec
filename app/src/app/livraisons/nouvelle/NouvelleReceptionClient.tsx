@@ -2,11 +2,12 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { Camera, FileUp, Loader2, Plus, ScanLine, Trash2 } from "lucide-react";
-import { BarcodeScanner } from "@/components/BarcodeScanner";
+
 import {
   analyserTableau,
   chercherArticles,
@@ -24,6 +25,12 @@ import {
   classeBouton,
   classeChamp,
 } from "@/components/v2/ui";
+
+// html5-qrcode n'est téléchargé qu'à l'ouverture du scanner.
+const BarcodeScanner = dynamic(
+  () => import("@/components/BarcodeScanner").then((m) => m.BarcodeScanner),
+  { ssr: false },
+);
 
 type LigneUI = LigneForm & {
   _id: string;

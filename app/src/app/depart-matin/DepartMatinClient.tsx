@@ -1,16 +1,15 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { Plus, Minus, Search, ScanBarcode, Box, Truck, CheckCircle2, RotateCcw, Trash2, Wrench, PackagePlus, HardHat, TriangleAlert, Camera, Sparkles } from "lucide-react"
 import { validerDepartMatin } from "@/app/actions/depart"
 import { validerRetourChantier, type TypeMouvementChantier } from "@/app/actions/retour"
-import { BarcodeScanner } from "@/components/BarcodeScanner"
 import { EmpruntOutillageForm } from "@/components/EmpruntOutillageForm"
 import { ArticlesChefPanel, type ArticleChef } from "@/components/ArticlesChefPanel"
-import { PhotoScannerModal, type PhotoDetectedItem } from "@/components/PhotoScannerModal"
+import type { PhotoDetectedItem } from "@/components/PhotoScannerModal"
 import { GpsNavigationButtons } from "@/components/GpsNavigationButtons"
 import { VoiceAssistantButton } from "@/components/VoiceAssistantButton"
-import { BonLivraisonModal } from "@/components/BonLivraisonModal"
 import { AuditCamionModal } from "@/components/AuditCamionModal"
 import { type BonLivraisonData } from "@/lib/generateBonLivraisonPdf"
 import { notifierDepartValide } from "@/lib/web-notifications"
@@ -26,6 +25,22 @@ import {
   type OfflineSnapshot,
 } from "@/lib/offline-sync"
 import { toast } from "sonner"
+
+// Libs lourdes chargées uniquement à l'ouverture des modales / du scanner.
+const BarcodeScanner = dynamic(
+  () => import("@/components/BarcodeScanner").then((m) => m.BarcodeScanner),
+  { ssr: false },
+)
+const PhotoScannerModal = dynamic(
+  () =>
+    import("@/components/PhotoScannerModal").then((m) => m.PhotoScannerModal),
+  { ssr: false },
+)
+const BonLivraisonModal = dynamic(
+  () =>
+    import("@/components/BonLivraisonModal").then((m) => m.BonLivraisonModal),
+  { ssr: false },
+)
 
 type Article = ArticleChef
 type Chantier = { id: string; nom: string }

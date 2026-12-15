@@ -1,12 +1,18 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { Plus, Minus, Search, ScanBarcode, X, Pencil, PackagePlus, Save, LoaderCircle, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
-import { BarcodeScanner } from "@/components/BarcodeScanner"
 import { creerArticleChef, modifierArticleChef, ajusterStockChef } from "@/app/actions/chef-articles"
 import { enqueueOfflineOperation, generateOfflineId } from "@/lib/offline-sync"
 import { ArticleThumbnail } from "@/components/ArticleThumbnail"
+
+// html5-qrcode n'est téléchargé qu'à l'ouverture du scanner.
+const BarcodeScanner = dynamic(
+  () => import("@/components/BarcodeScanner").then((m) => m.BarcodeScanner),
+  { ssr: false },
+)
 
 export type ArticleChef = {
   id: string
