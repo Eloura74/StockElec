@@ -14,6 +14,7 @@ import {
   Cell 
 } from 'recharts'
 import { Activity, PieChart as PieIcon, TrendingUp } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 
 export interface ChartDataPoint {
   name: string
@@ -21,19 +22,20 @@ export interface ChartDataPoint {
 }
 
 // Composant Tooltip Personnalisé Prestige
-function CyberChartTooltip({ active, payload, label, unit = "unités", isCurrency = false }: any) {
+function CyberChartTooltip({ active, payload, label, unit = "unités", isCurrency = false, clickHint = false }: any) {
   if (active && payload && payload.length) {
     const item = payload[0]
     const rawVal = Number(item.value) || 0
     const formattedVal = isCurrency 
       ? `${rawVal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € HT`
       : `${rawVal.toLocaleString('fr-FR')} ${unit}`
+    const categorie = label || item.name
 
     return (
       <div className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#111622]/95 backdrop-blur-md px-3.5 py-2.5 shadow-xl text-xs space-y-1 z-50 pointer-events-none min-w-[140px] animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-white/[0.06] pb-1.5">
           <span className="font-semibold text-slate-500 dark:text-slate-400 text-[11px] truncate max-w-[150px]">
-            {label || item.name}
+            {categorie}
           </span>
           <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: item.color || item.fill || '#3b82f6' }} />
         </div>
@@ -45,10 +47,21 @@ function CyberChartTooltip({ active, payload, label, unit = "unités", isCurrenc
             {formattedVal}
           </span>
         </div>
+        {clickHint && estCategorieReelle(categorie) && (
+          <div className="pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+            Cliquer pour consulter les articles
+          </div>
+        )}
       </div>
     )
   }
   return null
+}
+
+// "Autre" regroupe les articles sans catégorie renseignée : ce n'est pas une
+// vraie catégorie filtrable dans Mon Stock, on ne navigue donc pas dessus.
+function estCategorieReelle(name: unknown): name is string {
+  return typeof name === 'string' && name.length > 0 && name !== 'Autre'
 }
 
 export function DashboardCharts({ 
@@ -60,7 +73,15 @@ export function DashboardCharts({
   pieData: ChartDataPoint[]
   topConsoData: ChartDataPoint[]
 }) {
+  const router = useRouter()
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4']
+
+  // Navigation vers « Mon Stock » avec le filtre de catégorie existant (paramètre ?c=).
+  // Le mécanisme de filtrage côté serveur de /catalogue reste inchangé.
+  const allerVersCategorie = (name: unknown) => {
+    if (!estCategorieReelle(name)) return
+    router.push(`/catalogue?c=${encodeURIComponent(name)}`)
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -116,7 +137,7 @@ export function DashboardCharts({
                 Répartition de la valeur en stock
               </h3>
               <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                Survolez un segment pour afficher le montant valorisé
+                Survolez un segment, cliquez pour explorer la catégorie
               </p>
             </div>
           </div>
@@ -134,17 +155,17 @@ export function DashboardCharts({
                   outerRadius={85}
                   paddingAngle={4}
                   dataKey="value"
-                  className="cursor-pointer"
+                  onClick={(data) => allerVersCategorie(data?.name)}
                 >
                   {pieData.map((entry, index) => (
                     <Cell 
                       key={`cell-${index}`} 
                       fill={COLORS[index % COLORS.length]} 
-                      className="transition-all hover:opacity-80"
+                      className={`transition-all hover:opacity-80 ${estCategorieReelle(entry.name) ? 'cursor-pointer' : ''}`}
                     />
                   ))}
                 </Pie>
-                <RechartsTooltip content={<CyberChartTooltip isCurrency={true} />} />
+                <RechartsTooltip content={<CyberChartTooltip isCurrency={true} clickHint={true} />} />
               </PieChart>
             </ResponsiveContainer>
           ) : (
@@ -153,15 +174,30 @@ export function DashboardCharts({
         </div>
 
         <div className="flex flex-wrap justify-center gap-3 mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
-          {pieData.map((entry, index) => (
-            <div 
-              key={entry.name} 
-              className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors"
-            >
-              <span className="h-2.5 w-2.5 rounded-full shrink-0 shadow-2xs" style={{ backgroundColor: COLORS[index % COLORS.length] }}></span>
-              <span className="font-medium">{entry.name}</span>
-            </div>
-          ))}
+          {pieData.map((entry, index) => {
+            const navigable = estCategorieReelle(entry.name)
+            const classes = 'flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors'
+            if (!navigable) {
+              return (
+                <div key={entry.name} className={classes}>
+                  <span className="h-2.5 w-2.5 rounded-full shrink-0 shadow-2xs" style={{ backgroundColor: COLORS[index % COLORS.length] }}></span>
+                  <span className="font-medium">{entry.name}</span>
+                </div>
+              )
+            }
+            return (
+              <button
+                key={entry.name}
+                type="button"
+                onClick={() => allerVersCategorie(entry.name)}
+                aria-label={`Voir les articles de la catégorie ${entry.name}`}
+                className={`${classes} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40`}
+              >
+                <span className="h-2.5 w-2.5 rounded-full shrink-0 shadow-2xs" style={{ backgroundColor: COLORS[index % COLORS.length] }}></span>
+                <span className="font-medium">{entry.name}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
