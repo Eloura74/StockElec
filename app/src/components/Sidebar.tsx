@@ -50,6 +50,12 @@ export function Sidebar() {
     from: string;
     to: string;
   } | null>(null);
+  // Fermeture instantanée (sans transition transform) lorsque le clic déclenche
+  // une navigation : sinon l'animation de sortie du tiroir se joue exactement au
+  // moment où React remplace le contenu de <main>, et sur mobile le compositeur
+  // peut garder un calque périmé — la page reste invisible jusqu'à ce qu'un
+  // relayout forcé (réouverture du menu) repeigne le conteneur.
+  const [closeImmediately, setCloseImmediately] = useState(false);
 
   // Préchargement à l'intention : le survol (desktop) ou le premier contact
   // tactile (mobile) déclenche le prefetch RSC de la route cible. Les liens
@@ -60,6 +66,13 @@ export function Sidebar() {
   const prefetchTarget = (href: string) => {
     if (href === "/chantiers") return;
     if (href !== pathname) router.prefetch(href);
+  };
+  // Ferme le tiroir sans animation de sortie : à n'utiliser que pour les
+  // actions qui remplacent le contenu (navigation, ouverture de modale),
+  // pas pour les fermetures simples (backdrop, croix, Échap) qui restent animées.
+  const closeInstantly = () => {
+    setCloseImmediately(true);
+    setIsOpen(false);
   };
   const { setIsSettingsOpen, currentThemeConfig, mounted } = useCyberTheme();
 
@@ -333,7 +346,10 @@ export function Sidebar() {
         {/* Floating Trigger Button (FAB) */}
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={() => {
+            setCloseImmediately(false);
+            setIsOpen(true);
+          }}
           className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 bg-slate-900 text-white dark:bg-white dark:text-slate-950 pl-4 pr-5 py-3 rounded-full shadow-lg active:scale-95 transition-all border border-white/10 cursor-pointer"
           aria-label="Ouvrir le menu de navigation"
         >
@@ -355,15 +371,17 @@ export function Sidebar() {
           role="dialog"
           aria-modal="true"
           aria-label="Menu principal de navigation"
-          className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[82vw] max-w-sm flex-col bg-white dark:bg-[#0c1017] shadow-2xl transition-transform duration-300 ease-in-out border-r border-slate-200/80 dark:border-white/[0.08] ${
-            isOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
+          className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[82vw] max-w-sm flex-col bg-white dark:bg-[#0c1017] shadow-2xl border-r border-slate-200/80 dark:border-white/[0.08] ${
+            closeImmediately
+              ? ""
+              : "transition-transform duration-300 ease-in-out"
+          } ${isOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
           {/* Mobile Drawer Header */}
           <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
             <Link
               href="/"
-              onClick={() => setIsOpen(false)}
+              onClick={closeInstantly}
               className="flex items-center gap-3 focus:outline-none"
             >
               <div className="h-8.5 w-8.5 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 shrink-0 bg-slate-900">
@@ -404,7 +422,7 @@ export function Sidebar() {
               href="/depart-matin"
               prefetch={false}
               onTouchStart={() => prefetchTarget("/depart-matin")}
-              onClick={() => setIsOpen(false)}
+              onClick={closeInstantly}
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-sm transition-all"
             >
               <div className="flex items-center gap-2.5">
@@ -419,7 +437,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={() => {
-                setIsOpen(false);
+                closeInstantly();
                 window.dispatchEvent(
                   new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
                 );
@@ -457,7 +475,7 @@ export function Sidebar() {
                         onTouchStart={() => prefetchTarget(link.href)}
                         onClick={() => {
                           setPendingNav({ from: pathname, to: link.href });
-                          setIsOpen(false);
+                          closeInstantly();
                         }}
                         className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium transition-all ${
                           isActive
@@ -496,7 +514,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={() => {
-                setIsOpen(false);
+                closeInstantly();
                 setIsSettingsOpen(true);
               }}
               className="w-full flex items-center justify-between p-2.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#111622] text-slate-700 dark:text-slate-300 text-xs shadow-2xs"

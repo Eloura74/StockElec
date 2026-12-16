@@ -9,6 +9,7 @@ import { ThemeSettingsModal } from "@/components/ThemeSettingsModal";
 import { CommandPalette } from "@/components/CommandPalette";
 import { OfflineSyncBanner } from "@/components/OfflineSyncBanner";
 import { TopContextBar } from "@/components/TopContextBar";
+import { MainScrollReset } from "@/components/MainScrollReset";
 import { PwaRegister } from "@/components/PwaRegister";
 import { Toaster } from "sonner";
 
@@ -68,6 +69,9 @@ export default async function RootLayout({
                 showSidebar ? "p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8" : "p-0"
               }`}
             >
+              {/* Reset du défilement du conteneur à chaque changement de route */}
+              <MainScrollReset />
+
               {/* Fond d'ambiance CédricElec haute définition (filigrane subtil) */}
               <div
                 className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat opacity-[0.04] dark:opacity-[0.09] transition-opacity duration-500"
