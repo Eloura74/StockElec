@@ -64,19 +64,25 @@ export default async function RootLayout({
           <CyberThemeProvider>
             {showSidebar && <Sidebar />}
 
+            {/* Fond d'ambiance CédricElec haute définition (filigrane subtil).
+                Rendu HORS du conteneur scrollable <main> : un élément fixed
+                imbriqué dans un overflow scroller empêche le compositeur
+                mobile (iOS/Android) de rasteriser le nouveau contenu après
+                une navigation — cadres visibles, contenu vide jusqu'au
+                premier scroll. Étant fixed inset-0, le rendu est identique. */}
+            <div
+              className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat opacity-[0.04] dark:opacity-[0.09] transition-opacity duration-500"
+              style={{ backgroundImage: `url('/images/cedricelec_bg.webp')` }}
+            />
+
             <main
-              className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden relative ${
+              className={`flex-1 min-w-0 overflow-y-auto overflow-x-clip relative ${
                 showSidebar ? "p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8" : "p-0"
               }`}
             >
               {/* Reset du défilement du conteneur à chaque changement de route */}
               <MainScrollReset />
 
-              {/* Fond d'ambiance CédricElec haute définition (filigrane subtil) */}
-              <div
-                className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat opacity-[0.04] dark:opacity-[0.09] transition-opacity duration-500"
-                style={{ backgroundImage: `url('/images/cedricelec_bg.webp')` }}
-              />
               <div className="relative z-10 w-full min-w-0 max-w-full">
                 {showSidebar && <TopContextBar />}
                 <div className={showSidebar ? "" : "px-3 pt-3 sm:px-6"}>
