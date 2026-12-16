@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Home,
   Package,
@@ -44,7 +44,6 @@ interface NavSection {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
     from: string;
@@ -57,16 +56,12 @@ export function Sidebar() {
   // relayout forcé (réouverture du menu) repeigne le conteneur.
   const [closeImmediately, setCloseImmediately] = useState(false);
 
-  // Préchargement à l'intention : le survol (desktop) ou le premier contact
-  // tactile (mobile) déclenche le prefetch RSC de la route cible. Les liens
-  // restent prefetch={false} pour ne pas précharger 16 routes au chargement.
-  // /chantiers est exclu : son rendu peut atteindre un fallback
-  // assurerColonneAdresse (ALTER TABLE IF NOT EXISTS) — aucune écriture ne
-  // doit pouvoir être déclenchée par un survol sans navigation réelle.
-  const prefetchTarget = (href: string) => {
-    if (href === "/chantiers") return;
-    if (href !== pathname) router.prefetch(href);
-  };
+  // Aucun prefetch RSC manuel ici — volontairement : un clic de navigation qui
+  // arrive pendant que le prefetch du lien est encore en vol fait commettre au
+  // routeur Next 16 une page avec un segment vide (page blanche, bug amont
+  // vercel/next.js#101831 et #102945 — non corrigé en 16.2.9). Chaque
+  // navigation émet donc sa propre requête ; les liens restent prefetch={false}
+  // pour ne pas précharger 16 routes au chargement et éviter la même course.
   // Ferme le tiroir sans animation de sortie : à n'utiliser que pour les
   // actions qui remplacent le contenu (navigation, ouverture de modale),
   // pas pour les fermetures simples (backdrop, croix, Échap) qui restent animées.
@@ -169,7 +164,6 @@ export function Sidebar() {
           <Link
             href="/"
             prefetch={false}
-            onMouseEnter={() => prefetchTarget("/")}
             className="flex items-center gap-3 group focus:outline-none"
           >
             <div className="h-9 w-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10 group-hover:scale-105 transition-transform shrink-0 bg-slate-900">
@@ -239,7 +233,6 @@ export function Sidebar() {
                       key={link.href}
                       href={link.href}
                       prefetch={false}
-                      onMouseEnter={() => prefetchTarget(link.href)}
                       onClick={() =>
                         setPendingNav({ from: pathname, to: link.href })
                       }
@@ -421,7 +414,6 @@ export function Sidebar() {
             <Link
               href="/depart-matin"
               prefetch={false}
-              onTouchStart={() => prefetchTarget("/depart-matin")}
               onClick={closeInstantly}
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-sm transition-all"
             >
@@ -472,7 +464,6 @@ export function Sidebar() {
                         key={link.href}
                         href={link.href}
                         prefetch={false}
-                        onTouchStart={() => prefetchTarget(link.href)}
                         onClick={() => {
                           setPendingNav({ from: pathname, to: link.href });
                           closeInstantly();
