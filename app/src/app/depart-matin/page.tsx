@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { DepartMatinClient } from "./DepartMatinClient";
@@ -15,10 +16,14 @@ import { SplashVideo } from "@/components/SplashVideo";
 
 export const dynamic = "force-dynamic";
 
-export default async function DepartMatinPage() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
+/**
+ * Section dépendante des données dynamiques (chantiers, stocks, outillage).
+ * Isolée sous <Suspense> : le shell de la page (header) est rendu et envoyé
+ * immédiatement pendant que ces requêtes se résolvent en streaming, au lieu
+ * de bloquer toute la page plusieurs secondes sur mobile.
+ * Requêtes et calculs inchangés.
+ */
+async function DepartMatinData({ username }: { username: string }) {
   const [chantiers, aggregations, outillages] = await Promise.all([
     prisma.chantier.findMany({
       where: { statut: "Actif" },
@@ -92,6 +97,36 @@ export default async function DepartMatinPage() {
   }));
 
   return (
+    <DepartMatinClient
+      chantiers={chantiers}
+      articles={articlesWithStock}
+      outillages={outillages}
+      deployeParChantier={deployeParChantier}
+      username={username}
+    />
+  );
+}
+
+/** Squelette affiché pendant le chargement des données dynamiques (streaming). */
+function DepartMatinSkeleton() {
+  return (
+    <div className="animate-pulse space-y-4">
+      <div className="h-11 rounded-xl bg-slate-200/80 dark:bg-white/[0.06]" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-24 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+        <div className="h-24 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+      </div>
+      <div className="h-40 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+      <div className="h-32 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+    </div>
+  );
+}
+
+export default async function DepartMatinPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] flex flex-col">
       {/* Header Mobile / Tablette (Pas de sidebar) */}
       <header className="bg-white dark:bg-[#0c1017] border-b border-slate-200/80 dark:border-white/[0.08] p-4 flex justify-between items-center shadow-xs electric-conduit">
@@ -156,13 +191,9 @@ export default async function DepartMatinPage() {
 
       {/* Contenu principal (div neutre pour éviter l'imbrication de balises <main> avec layout.tsx) */}
       <div className="flex-1 p-4 sm:p-6 lg:max-w-4xl lg:mx-auto w-full selection:bg-indigo-500/30">
-        <DepartMatinClient
-          chantiers={chantiers}
-          articles={articlesWithStock}
-          outillages={outillages}
-          deployeParChantier={deployeParChantier}
-          username={session.username}
-        />
+        <Suspense fallback={<DepartMatinSkeleton />}>
+          <DepartMatinData username={session.username} />
+        </Suspense>
       </div>
     </div>
   );
