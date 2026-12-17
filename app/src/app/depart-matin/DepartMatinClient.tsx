@@ -5,12 +5,10 @@ import dynamic from "next/dynamic"
 import { Plus, Minus, Search, ScanBarcode, Box, Truck, CheckCircle2, RotateCcw, Trash2, Wrench, PackagePlus, HardHat, TriangleAlert, Camera, Sparkles } from "lucide-react"
 import { validerDepartMatin } from "@/app/actions/depart"
 import { validerRetourChantier, type TypeMouvementChantier } from "@/app/actions/retour"
-import { EmpruntOutillageForm } from "@/components/EmpruntOutillageForm"
-import { ArticlesChefPanel, type ArticleChef } from "@/components/ArticlesChefPanel"
+import { type ArticleChef } from "@/components/ArticlesChefPanel"
 import type { PhotoDetectedItem } from "@/components/PhotoScannerModal"
 import { GpsNavigationButtons } from "@/components/GpsNavigationButtons"
 import { VoiceAssistantButton } from "@/components/VoiceAssistantButton"
-import { AuditCamionModal } from "@/components/AuditCamionModal"
 import { type BonLivraisonData } from "@/lib/generateBonLivraisonPdf"
 import { notifierDepartValide } from "@/lib/web-notifications"
 import { ClipboardCheck, FileText } from "lucide-react"
@@ -39,6 +37,25 @@ const PhotoScannerModal = dynamic(
 const BonLivraisonModal = dynamic(
   () =>
     import("@/components/BonLivraisonModal").then((m) => m.BonLivraisonModal),
+  { ssr: false },
+)
+// Panneaux/modales propres à un onglet ou à une action secondaire :
+// chargés uniquement quand l'utilisateur y accède réellement.
+const AuditCamionModal = dynamic(
+  () =>
+    import("@/components/AuditCamionModal").then((m) => m.AuditCamionModal),
+  { ssr: false },
+)
+const ArticlesChefPanel = dynamic(
+  () =>
+    import("@/components/ArticlesChefPanel").then((m) => m.ArticlesChefPanel),
+  { ssr: false },
+)
+const EmpruntOutillageForm = dynamic(
+  () =>
+    import("@/components/EmpruntOutillageForm").then(
+      (m) => m.EmpruntOutillageForm,
+    ),
   { ssr: false },
 )
 
@@ -520,13 +537,15 @@ export function DepartMatinClient({
         />
       )}
 
-      {/* Modale Scan Photo IA */}
-      <PhotoScannerModal
-        isOpen={isPhotoScanning}
-        onClose={() => setIsPhotoScanning(false)}
-        onValidateItems={handlePhotoItemsValidated}
-        contexte={mode === "RETOUR" ? "CHANTIER" : "DEPOT"}
-      />
+      {/* Modale Scan Photo IA : montée (et chunk téléchargé) uniquement à la 1ère ouverture */}
+      {isPhotoScanning && (
+        <PhotoScannerModal
+          isOpen={isPhotoScanning}
+          onClose={() => setIsPhotoScanning(false)}
+          onValidateItems={handlePhotoItemsValidated}
+          contexte={mode === "RETOUR" ? "CHANTIER" : "DEPOT"}
+        />
+      )}
 
       {/* Modale Bon de Livraison / Sortie */}
       {bonLivraisonData && (
@@ -537,12 +556,14 @@ export function DepartMatinClient({
         />
       )}
 
-      {/* Modale Audit Coffre Camion */}
-      <AuditCamionModal
-        isOpen={isAuditCamionOpen}
-        onClose={() => setIsAuditCamionOpen(false)}
-        username={username}
-      />
+      {/* Modale Audit Coffre Camion : montée uniquement à la 1ère ouverture */}
+      {isAuditCamionOpen && (
+        <AuditCamionModal
+          isOpen={isAuditCamionOpen}
+          onClose={() => setIsAuditCamionOpen(false)}
+          username={username}
+        />
+      )}
 
       {/* Barre d'accès rapide Audit Camion */}
       <div className="flex items-center justify-between gap-2 px-1">
