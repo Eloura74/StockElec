@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import dynamic from "next/dynamic"
 import { Plus, Minus, Search, ScanBarcode, Box, Truck, CheckCircle2, RotateCcw, Trash2, Wrench, PackagePlus, HardHat, TriangleAlert, Camera, Sparkles } from "lucide-react"
 import { validerDepartMatin } from "@/app/actions/depart"
@@ -83,36 +83,394 @@ const LABELS_RETOUR: Record<TypeMouvementChantier, { court: string; badge: strin
   },
 }
 
+type PromessesDonnees = {
+  chantiersPromise: Promise<Chantier[]>
+  articlesPromise: Promise<Article[]>
+  outillagesPromise: Promise<unknown[]>
+  deployePromise: Promise<Record<string, Record<string, number>>>
+}
+
+type Mode = "DEPART" | "VERIF" | "RETOUR" | "OUTILLAGE" | "ARTICLES"
+
+/**
+ * Coquille instantanee : modales sans donnees, barre d'audit, onglets et
+ * bannieres sont rendus sans attendre les requetes serveur. Les sections
+ * dependantes des donnees sont resolues via use() sous des frontieres
+ * <Suspense> ciblees (memes promesses, memes resultats qu'avant).
+ */
 export function DepartMatinClient({
-  chantiers,
-  articles,
-  outillages,
-  deployeParChantier = {},
+  chantiersPromise,
+  articlesPromise,
+  outillagesPromise,
+  deployePromise,
   username,
-}: {
-  chantiers: Chantier[]
-  articles: Article[]
-  outillages: unknown[]
-  deployeParChantier?: Record<string, Record<string, number>>
-  username: string
-}) {
+}: PromessesDonnees & { username: string }) {
   const [chantierId, setChantierId] = useState<string>("")
-  const [search, setSearch] = useState("")
   const [panier, setPanier] = useState<LignePanier[]>([])
-  const [observation, setObservation] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
-  const [isScanning, setIsScanning] = useState(false)
-  const [isPhotoScanning, setIsPhotoScanning] = useState(false)
   const [isBonLivraisonOpen, setIsBonLivraisonOpen] = useState(false)
   const [bonLivraisonData, setBonLivraisonData] = useState<BonLivraisonData | null>(null)
   const [isAuditCamionOpen, setIsAuditCamionOpen] = useState(false)
-  const [mode, setMode] = useState<"DEPART" | "VERIF" | "RETOUR" | "OUTILLAGE" | "ARTICLES">("DEPART")
+  const [mode, setMode] = useState<Mode>("DEPART")
   const [lastAdded, setLastAdded] = useState<string | null>(null)
-  const [lastScannedId, setLastScannedId] = useState<string | null>(null)
 
+  const totalUnitsPanier = useMemo(
+    () => panier.reduce((acc, item) => acc + item.quantite, 0),
+    [panier]
+  )
+
+  return (
+    <div className="space-y-6">
+      {/* Modale Bon de Livraison / Sortie */}
+      {bonLivraisonData && (
+        <BonLivraisonModal
+          isOpen={isBonLivraisonOpen}
+          onClose={() => setIsBonLivraisonOpen(false)}
+          data={bonLivraisonData}
+        />
+      )}
+
+      {/* Modale Audit Coffre Camion : montée uniquement à la 1ère ouverture */}
+      {isAuditCamionOpen && (
+        <AuditCamionModal
+          isOpen={isAuditCamionOpen}
+          onClose={() => setIsAuditCamionOpen(false)}
+          username={username}
+        />
+      )}
+
+      {/* Barre d'accès rapide Audit Camion */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          Module Terrain
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsAuditCamionOpen(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs border border-indigo-200/60 dark:border-indigo-800/40 transition-all active:scale-95 cursor-pointer"
+        >
+          <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+          <span>Audit Coffre Camion (3 min)</span>
+        </button>
+      </div>
+
+      {/* Sélecteur de Mode Prestige (5 onglets tactiles avec badge compteur panier) */}
+      <div className="grid grid-cols-5 gap-1.5 bg-white dark:bg-[#111622] p-1.5 rounded-2xl border border-slate-200/80 dark:border-white/8 shadow-2xs sticky top-2 z-20">
+        {([
+          { id: "DEPART", label: "Départ", Icon: Truck },
+          { id: "RETOUR", label: "Retour", Icon: RotateCcw },
+          { id: "OUTILLAGE", label: "Outils", Icon: Wrench },
+          { id: "VERIF", label: "Stock", Icon: Box },
+          { id: "ARTICLES", label: "Articles", Icon: PackagePlus },
+        ] as const).map(({ id, label, Icon }) => {
+          const isCurrent = mode === id
+          const showBadge =
+            (id === "DEPART" || id === "RETOUR") && isCurrent && totalUnitsPanier > 0
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setMode(id)}
+              aria-pressed={isCurrent}
+              className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-14 sm:min-h-12 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all duration-150 cursor-pointer ${
+                isCurrent
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/4"
+              }`}
+            >
+              <Icon className="w-4.5 h-4.5" />
+              <span>{label}</span>
+              {showBadge && (
+                <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white shadow-xs tabular-nums">
+                  {totalUnitsPanier}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Message de Feedback Flash */}
+      {lastAdded && (
+        <div className="bg-indigo-600 text-white p-3 rounded-xl font-bold text-center shadow-lg animate-in slide-in-from-top-4 fade-in">
+          {lastAdded}
+        </div>
+      )}
+
+      {success && (mode === "DEPART" || mode === "RETOUR") && (
+        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-medium shadow-lg animate-in slide-in-from-top-4 fade-in duration-300">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-400" />
+            <span>Tout est enregistré ! Bon courage sur le chantier {username} !</span>
+          </div>
+          {bonLivraisonData && (
+            <button
+              type="button"
+              onClick={() => setIsBonLivraisonOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs self-start sm:self-auto transition-all active:scale-95 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Voir le Bon de Sortie (BL)</span>
+            </button>
+          )}
+        </div>
+      )}
+
+
+      {/* Choix du chantier : affiché dès que la liste des chantiers arrive */}
+      {(mode === "DEPART" || mode === "RETOUR") && (
+        <Suspense fallback={<CarteChantierSkeleton />}>
+          <SectionChantier
+            chantiersPromise={chantiersPromise}
+            deployePromise={deployePromise}
+            chantierId={chantierId}
+            setChantierId={setChantierId}
+            mode={mode}
+          />
+        </Suspense>
+      )}
+
+      {/* Corps de page : affiché dès que articles/outillages/déploiements arrivent */}
+      <Suspense fallback={<CorpsSkeleton />}>
+        <DepartMatinCorps
+          chantiersPromise={chantiersPromise}
+          articlesPromise={articlesPromise}
+          outillagesPromise={outillagesPromise}
+          deployePromise={deployePromise}
+          username={username}
+          chantierId={chantierId}
+          setChantierId={setChantierId}
+          mode={mode}
+          panier={panier}
+          setPanier={setPanier}
+          setLastAdded={setLastAdded}
+          setSuccess={setSuccess}
+          setBonLivraisonData={setBonLivraisonData}
+          setIsBonLivraisonOpen={setIsBonLivraisonOpen}
+        />
+      </Suspense>
+    </div>
+  )
+}
+
+/** Squelette de la carte chantier pendant le chargement de la liste. */
+function CarteChantierSkeleton() {
+  return (
+    <div className="animate-pulse h-44 rounded-3xl bg-slate-200/80 dark:bg-white/[0.06]" />
+  )
+}
+
+/** Squelette du corps de la page pendant le chargement des articles. */
+function CorpsSkeleton() {
+  return (
+    <div className="animate-pulse space-y-4">
+      <div className="h-40 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+      <div className="h-32 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
+    </div>
+  )
+}
+
+/** Badge « N réf. sur site » (mode Retour) : seul élément de la carte qui attend les agrégats de mouvements. */
+function BadgeDeploye({
+  deployePromise,
+  chantierId,
+}: {
+  deployePromise: Promise<Record<string, Record<string, number>>>
+  chantierId: string
+}) {
+  const deployeParChantier = use(deployePromise)
+  const nbDeployes = Object.keys(deployeParChantier[chantierId] || {}).length
+  if (nbDeployes <= 0) return null
+  return (
+    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 shrink-0">
+      {nbDeployes} réf. sur site
+    </span>
+  )
+}
+
+/** Carte « Pour quel chantier ? » : rendue dès que la liste des chantiers est disponible. */
+function SectionChantier({
+  chantiersPromise,
+  deployePromise,
+  chantierId,
+  setChantierId,
+  mode,
+}: {
+  chantiersPromise: Promise<Chantier[]>
+  deployePromise: Promise<Record<string, Record<string, number>>>
+  chantierId: string
+  setChantierId: Dispatch<SetStateAction<string>>
+  mode: Mode
+}) {
+  const chantiers = use(chantiersPromise)
   const [chantierSearchQuery, setChantierSearchQuery] = useState("")
   const [showChantierDropdown, setShowChantierDropdown] = useState(false)
+
+  return (
+    <div className="bg-white dark:bg-zinc-900 p-5 sm:p-6 rounded-3xl border border-slate-100 dark:border-white/5 shadow-sm dark:shadow-xl space-y-4">
+      <h2 className="font-semibold text-slate-900 dark:text-white text-lg flex items-center gap-2">
+        {mode === "DEPART" ? (
+          <Truck className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
+        ) : (
+          <RotateCcw className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
+        )}
+        1. {mode === "DEPART" ? "Pour quel chantier ?" : "De quel chantier viens-tu ?"}
+      </h2>
+
+      {/* Accès rapide aux chantiers en 1 clic */}
+      {!chantierId && chantiers.length > 0 && !chantierSearchQuery && (
+        <div className="space-y-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+            Chantiers récents (sélection en 1 clic) :
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {chantiers.slice(0, 6).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setChantierId(c.id)}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-950/40 text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-300 font-bold text-xs border border-slate-200/80 dark:border-white/10 active:scale-95 transition-all cursor-pointer"
+              >
+                📍 {c.nom}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="relative">
+        <select
+          className="absolute opacity-0 w-full h-full -z-10 pointer-events-none"
+          value={chantierId}
+          onChange={(e) => setChantierId(e.target.value)}
+          tabIndex={-1}
+        >
+          <option value="">-- Choisir un chantier --</option>
+          {chantiers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nom}
+            </option>
+          ))}
+        </select>
+
+        {!chantierId ? (
+          <>
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-slate-400 dark:text-zinc-500" />
+            </div>
+            <input
+              type="text"
+              value={chantierSearchQuery}
+              onChange={(e) => {
+                setChantierSearchQuery(e.target.value)
+                setShowChantierDropdown(true)
+              }}
+              onFocus={() => setShowChantierDropdown(true)}
+              onBlur={() => setTimeout(() => setShowChantierDropdown(false), 200)}
+              placeholder="Rechercher un chantier..."
+              className="w-full pl-12 border-0 ring-1 ring-inset ring-slate-200 dark:ring-white/10 rounded-2xl p-4 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white text-lg font-medium focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:focus:ring-indigo-500 transition-shadow"
+            />
+            {showChantierDropdown && (
+              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl max-h-60 overflow-y-auto">
+                {chantiers
+                  .filter((c) => !chantierSearchQuery || c.nom.toLowerCase().includes(chantierSearchQuery.toLowerCase()))
+                  .map((c) => {
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setChantierId(c.id)
+                          setChantierSearchQuery("")
+                          setShowChantierDropdown(false)
+                        }}
+                        className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-zinc-800 border-b border-slate-100 dark:border-white/5 last:border-0 transition-colors font-medium text-slate-900 dark:text-white text-lg flex items-center justify-between gap-2"
+                      >
+                        <span>{c.nom}</span>
+                        {mode === "RETOUR" && (
+                          <Suspense fallback={null}>
+                            <BadgeDeploye deployePromise={deployePromise} chantierId={c.id} />
+                          </Suspense>
+                        )}
+                      </button>
+                    )
+                  })}
+                {chantiers.filter((c) => !chantierSearchQuery || c.nom.toLowerCase().includes(chantierSearchQuery.toLowerCase()))
+                  .length === 0 && (
+                  <div className="p-4 text-slate-500 dark:text-zinc-500 text-center font-medium">
+                    Aucun chantier trouvé.
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl gap-3">
+            <div className="space-y-1.5">
+              <div className="font-bold text-indigo-950 dark:text-indigo-100 text-lg">
+                {chantiers.find((c) => c.id === chantierId)?.nom}
+              </div>
+              {/* Lancement GPS 1-Clic Waze / Google Maps */}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">GPS :</span>
+                <GpsNavigationButtons
+                  destination={chantiers.find((c) => c.id === chantierId)?.nom || ""}
+                  size="sm"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChantierId("")}
+              className="self-start sm:self-auto text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-bold text-xs px-3.5 py-2 bg-white dark:bg-zinc-800 border border-indigo-200/60 dark:border-indigo-800/40 rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
+            >
+              Changer de chantier
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function DepartMatinCorps({
+  chantiersPromise,
+  articlesPromise,
+  outillagesPromise,
+  deployePromise,
+  username,
+  chantierId,
+  setChantierId,
+  mode,
+  panier,
+  setPanier,
+  setLastAdded,
+  setSuccess,
+  setBonLivraisonData,
+  setIsBonLivraisonOpen,
+}: PromessesDonnees & {
+  username: string
+  chantierId: string
+  setChantierId: Dispatch<SetStateAction<string>>
+  mode: Mode
+  panier: LignePanier[]
+  setPanier: Dispatch<SetStateAction<LignePanier[]>>
+  setLastAdded: Dispatch<SetStateAction<string | null>>
+  setSuccess: Dispatch<SetStateAction<boolean>>
+  setBonLivraisonData: Dispatch<SetStateAction<BonLivraisonData | null>>
+  setIsBonLivraisonOpen: Dispatch<SetStateAction<boolean>>
+}) {
+  const chantiers = use(chantiersPromise)
+  const articles = use(articlesPromise)
+  const outillages = use(outillagesPromise)
+  const deployeParChantier = use(deployePromise)
+
+  const [search, setSearch] = useState("")
+  const [observation, setObservation] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isScanning, setIsScanning] = useState(false)
+  const [isPhotoScanning, setIsPhotoScanning] = useState(false)
+  const [lastScannedId, setLastScannedId] = useState<string | null>(null)
   const [pendingOps, setPendingOps] = useState<OfflineOperation[]>([])
   const [cachedSnapshot, setCachedSnapshot] = useState<OfflineSnapshot | null>(null)
 
@@ -239,7 +597,7 @@ export function DepartMatinClient({
       setSearch("")
       setTimeout(() => setLastAdded(null), 3000)
     },
-    []
+    [setPanier, setLastAdded]
   )
 
   const addToPanier = useCallback(
@@ -336,7 +694,7 @@ export function DepartMatinClient({
         toast.info(`Aucun article exact trouvé. Recherche filtrée sur : « ${query} »`)
       }
     },
-    [articlesEffectifs, upsertLignePanier]
+    [articlesEffectifs, upsertLignePanier, setLastAdded]
   )
 
   const remove = (id: string) => setPanier((prev) => prev.filter((p) => p.article.id !== id))
@@ -505,7 +863,7 @@ export function DepartMatinClient({
   const scanContinuActif = mode === "DEPART" || mode === "RETOUR"
 
   return (
-    <div className="space-y-6">
+    <>
       {isScanning && (
         <BarcodeScanner
           onScan={handleScan}
@@ -545,101 +903,6 @@ export function DepartMatinClient({
           onValidateItems={handlePhotoItemsValidated}
           contexte={mode === "RETOUR" ? "CHANTIER" : "DEPOT"}
         />
-      )}
-
-      {/* Modale Bon de Livraison / Sortie */}
-      {bonLivraisonData && (
-        <BonLivraisonModal
-          isOpen={isBonLivraisonOpen}
-          onClose={() => setIsBonLivraisonOpen(false)}
-          data={bonLivraisonData}
-        />
-      )}
-
-      {/* Modale Audit Coffre Camion : montée uniquement à la 1ère ouverture */}
-      {isAuditCamionOpen && (
-        <AuditCamionModal
-          isOpen={isAuditCamionOpen}
-          onClose={() => setIsAuditCamionOpen(false)}
-          username={username}
-        />
-      )}
-
-      {/* Barre d'accès rapide Audit Camion */}
-      <div className="flex items-center justify-between gap-2 px-1">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          Module Terrain
-        </span>
-        <button
-          type="button"
-          onClick={() => setIsAuditCamionOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs border border-indigo-200/60 dark:border-indigo-800/40 transition-all active:scale-95 cursor-pointer"
-        >
-          <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>Audit Coffre Camion (3 min)</span>
-        </button>
-      </div>
-
-      {/* Sélecteur de Mode Prestige (5 onglets tactiles avec badge compteur panier) */}
-      <div className="grid grid-cols-5 gap-1.5 bg-white dark:bg-[#111622] p-1.5 rounded-2xl border border-slate-200/80 dark:border-white/8 shadow-2xs sticky top-2 z-20">
-        {([
-          { id: "DEPART", label: "Départ", Icon: Truck },
-          { id: "RETOUR", label: "Retour", Icon: RotateCcw },
-          { id: "OUTILLAGE", label: "Outils", Icon: Wrench },
-          { id: "VERIF", label: "Stock", Icon: Box },
-          { id: "ARTICLES", label: "Articles", Icon: PackagePlus },
-        ] as const).map(({ id, label, Icon }) => {
-          const isCurrent = mode === id
-          const showBadge =
-            (id === "DEPART" || id === "RETOUR") && isCurrent && totalUnitsPanier > 0
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setMode(id)}
-              aria-pressed={isCurrent}
-              className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-14 sm:min-h-12 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all duration-150 cursor-pointer ${
-                isCurrent
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/4"
-              }`}
-            >
-              <Icon className="w-4.5 h-4.5" />
-              <span>{label}</span>
-              {showBadge && (
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white shadow-xs tabular-nums">
-                  {totalUnitsPanier}
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Message de Feedback Flash */}
-      {lastAdded && (
-        <div className="bg-indigo-600 text-white p-3 rounded-xl font-bold text-center shadow-lg animate-in slide-in-from-top-4 fade-in">
-          {lastAdded}
-        </div>
-      )}
-
-      {success && (mode === "DEPART" || mode === "RETOUR") && (
-        <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-medium shadow-lg animate-in slide-in-from-top-4 fade-in duration-300">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-400" />
-            <span>Tout est enregistré ! Bon courage sur le chantier {username} !</span>
-          </div>
-          {bonLivraisonData && (
-            <button
-              type="button"
-              onClick={() => setIsBonLivraisonOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs self-start sm:self-auto transition-all active:scale-95 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Voir le Bon de Sortie (BL)</span>
-            </button>
-          )}
-        </div>
       )}
 
       {mode === "VERIF" && (
@@ -721,130 +984,6 @@ export function DepartMatinClient({
       {/* 1. Choix du Chantier */}
       {(mode === "DEPART" || mode === "RETOUR") && (
         <>
-          <div className="bg-white dark:bg-zinc-900 p-5 sm:p-6 rounded-3xl border border-slate-100 dark:border-white/5 shadow-sm dark:shadow-xl space-y-4">
-            <h2 className="font-semibold text-slate-900 dark:text-white text-lg flex items-center gap-2">
-              {mode === "DEPART" ? (
-                <Truck className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
-              ) : (
-                <RotateCcw className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-              )}
-              1. {mode === "DEPART" ? "Pour quel chantier ?" : "De quel chantier viens-tu ?"}
-            </h2>
-
-            {/* Accès rapide aux chantiers en 1 clic */}
-            {!chantierId && chantiers.length > 0 && !chantierSearchQuery && (
-              <div className="space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                  Chantiers récents (sélection en 1 clic) :
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {chantiers.slice(0, 6).map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setChantierId(c.id)}
-                      className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-950/40 text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-300 font-bold text-xs border border-slate-200/80 dark:border-white/10 active:scale-95 transition-all cursor-pointer"
-                    >
-                      📍 {c.nom}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="relative">
-              <select
-                className="absolute opacity-0 w-full h-full -z-10 pointer-events-none"
-                value={chantierId}
-                onChange={(e) => setChantierId(e.target.value)}
-                tabIndex={-1}
-              >
-                <option value="">-- Choisir un chantier --</option>
-                {chantiers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nom}
-                  </option>
-                ))}
-              </select>
-
-              {!chantierId ? (
-                <>
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <Search className="h-5 w-5 text-slate-400 dark:text-zinc-500" />
-                  </div>
-                  <input
-                    type="text"
-                    value={chantierSearchQuery}
-                    onChange={(e) => {
-                      setChantierSearchQuery(e.target.value)
-                      setShowChantierDropdown(true)
-                    }}
-                    onFocus={() => setShowChantierDropdown(true)}
-                    onBlur={() => setTimeout(() => setShowChantierDropdown(false), 200)}
-                    placeholder="Rechercher un chantier..."
-                    className="w-full pl-12 border-0 ring-1 ring-inset ring-slate-200 dark:ring-white/10 rounded-2xl p-4 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white text-lg font-medium focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:focus:ring-indigo-500 transition-shadow"
-                  />
-                  {showChantierDropdown && (
-                    <div className="absolute z-10 w-full mt-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl max-h-60 overflow-y-auto">
-                      {chantiers
-                        .filter((c) => !chantierSearchQuery || c.nom.toLowerCase().includes(chantierSearchQuery.toLowerCase()))
-                        .map((c) => {
-                          const nbDeployes = Object.keys(deployeParChantier[c.id] || {}).length
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => {
-                                setChantierId(c.id)
-                                setChantierSearchQuery("")
-                                setShowChantierDropdown(false)
-                              }}
-                              className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-zinc-800 border-b border-slate-100 dark:border-white/5 last:border-0 transition-colors font-medium text-slate-900 dark:text-white text-lg flex items-center justify-between gap-2"
-                            >
-                              <span>{c.nom}</span>
-                              {mode === "RETOUR" && nbDeployes > 0 && (
-                                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300 shrink-0">
-                                  {nbDeployes} réf. sur site
-                                </span>
-                              )}
-                            </button>
-                          )
-                        })}
-                      {chantiers.filter((c) => !chantierSearchQuery || c.nom.toLowerCase().includes(chantierSearchQuery.toLowerCase()))
-                        .length === 0 && (
-                        <div className="p-4 text-slate-500 dark:text-zinc-500 text-center font-medium">
-                          Aucun chantier trouvé.
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl gap-3">
-                  <div className="space-y-1.5">
-                    <div className="font-bold text-indigo-950 dark:text-indigo-100 text-lg">
-                      {chantiers.find((c) => c.id === chantierId)?.nom}
-                    </div>
-                    {/* Lancement GPS 1-Clic Waze / Google Maps */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">GPS :</span>
-                      <GpsNavigationButtons
-                        destination={chantiers.find((c) => c.id === chantierId)?.nom || ""}
-                        size="sm"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setChantierId("")}
-                    className="self-start sm:self-auto text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-bold text-xs px-3.5 py-2 bg-white dark:bg-zinc-800 border border-indigo-200/60 dark:border-indigo-800/40 rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
-                  >
-                    Changer de chantier
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
 
           {/* 1.bis — Vue du matériel actuellement sur ce chantier (1.3 : Retour intelligent) */}
           {mode === "RETOUR" && chantierId && (
@@ -1201,6 +1340,6 @@ export function DepartMatinClient({
           )}
         </>
       )}
-    </div>
+    </>
   )
 }

@@ -1,6 +1,5 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { DepartMatinClient } from "./DepartMatinClient";
@@ -18,107 +17,102 @@ export const dynamic = "force-dynamic";
 
 /**
  * Section dépendante des données dynamiques (chantiers, stocks, outillage).
- * Isolée sous <Suspense> : le shell de la page (header) est rendu et envoyé
- * immédiatement pendant que ces requêtes se résolvent en streaming, au lieu
- * de bloquer toute la page plusieurs secondes sur mobile.
- * Requêtes et calculs inchangés.
+ * Les requêtes sont lancées ici (même instant, mêmes arguments, mêmes
+ * résultats, mêmes calculs qu'avant) puis transmises au client sous forme de
+ * promesses : elles sont consommées via use() sous des frontières <Suspense>
+ * ciblées, ce qui permet à l'interface de s'afficher progressivement au lieu
+ * d'attendre la fin de TOUTES les requêtes.
+ * Aucune requête, aucun argument, aucun calcul n'est modifié.
  */
-async function DepartMatinData({ username }: { username: string }) {
-  const [chantiers, aggregations, outillages] = await Promise.all([
-    prisma.chantier.findMany({
-      where: { statut: "Actif" },
-      orderBy: { nom: "asc" },
-    }),
-    prisma.mouvement.groupBy({
-      by: ["articleId", "type", "chantierId"],
-      _sum: { quantite: true },
-    }),
-    getOutillages(),
-  ]);
-
-  const stockMap = calculerStocksDepuisAgregats(aggregations);
-  const articleIdsAvecMouvements = Array.from(stockMap.keys());
-
-  const allArticles = await prisma.article.findMany({
-    where: {
-      OR: [
-        { stockInitial: { not: 0 } },
-        { stockMinimum: { gt: 0 } },
-        { codeBarre: { not: null } },
-        ...(articleIdsAvecMouvements.length > 0
-          ? [{ id: { in: articleIdsAvecMouvements } }]
-          : []),
-      ],
-    },
-    orderBy: { designation: "asc" },
+function DepartMatinData({ username }: { username: string }) {
+  const chantiersPromise = prisma.chantier.findMany({
+    where: { statut: "Actif" },
+    orderBy: { nom: "asc" },
   });
+
+  const aggregationsPromise = prisma.mouvement.groupBy({
+    by: ["articleId", "type", "chantierId"],
+    _sum: { quantite: true },
+  });
+
+  const outillagesPromise = getOutillages();
 
   // Matériel actuellement déployé sur chaque chantier actif :
   // Depart (+) - Retour (-) - Consomme (-) - Perte (-)
-  const actifsIds = new Set(chantiers.map((c) => c.id));
-  const deployeParChantier: Record<string, Record<string, number>> = {};
-  for (const agg of aggregations) {
-    if (!agg.chantierId || !actifsIds.has(agg.chantierId)) continue;
-    const sum = agg._sum.quantite || 0;
-    if (!deployeParChantier[agg.chantierId])
-      deployeParChantier[agg.chantierId] = {};
-    const courant = deployeParChantier[agg.chantierId][agg.articleId] || 0;
-    if (agg.type === "Depart") {
-      deployeParChantier[agg.chantierId][agg.articleId] = courant + sum;
-    } else if (
-      agg.type === "Retour" ||
-      agg.type === "Consomme" ||
-      agg.type === "Perte"
-    ) {
-      deployeParChantier[agg.chantierId][agg.articleId] = courant - sum;
-    }
-  }
-  for (const chId of Object.keys(deployeParChantier)) {
-    for (const artId of Object.keys(deployeParChantier[chId])) {
-      if (deployeParChantier[chId][artId] <= 0) {
-        delete deployeParChantier[chId][artId];
+  const deployePromise = Promise.all([
+    chantiersPromise,
+    aggregationsPromise,
+  ]).then(([chantiers, aggregations]) => {
+    const actifsIds = new Set(chantiers.map((c) => c.id));
+    const deployeParChantier: Record<string, Record<string, number>> = {};
+    for (const agg of aggregations) {
+      if (!agg.chantierId || !actifsIds.has(agg.chantierId)) continue;
+      const sum = agg._sum.quantite || 0;
+      if (!deployeParChantier[agg.chantierId])
+        deployeParChantier[agg.chantierId] = {};
+      const courant = deployeParChantier[agg.chantierId][agg.articleId] || 0;
+      if (agg.type === "Depart") {
+        deployeParChantier[agg.chantierId][agg.articleId] = courant + sum;
+      } else if (
+        agg.type === "Retour" ||
+        agg.type === "Consomme" ||
+        agg.type === "Perte"
+      ) {
+        deployeParChantier[agg.chantierId][agg.articleId] = courant - sum;
       }
     }
-  }
+    for (const chId of Object.keys(deployeParChantier)) {
+      for (const artId of Object.keys(deployeParChantier[chId])) {
+        if (deployeParChantier[chId][artId] <= 0) {
+          delete deployeParChantier[chId][artId];
+        }
+      }
+    }
+    return deployeParChantier;
+  });
 
-  const articlesWithStock = allArticles.map((a) => ({
-    id: a.id,
-    designation: a.designation,
-    reference: a.reference,
-    codeBarre: a.codeBarre,
-    stockMinimum: a.stockMinimum,
-    stockActuel: a.stockInitial + (stockMap.get(a.id)?.stockDepot ?? 0),
-    // Champs éditables par le chef d'équipe (le prix n'est volontairement pas transmis)
-    fournisseur: a.fournisseur,
-    referenceFournisseur: a.referenceFournisseur,
-    categorie: a.categorie,
-    unite: normaliserUnite(a.unite),
-    quantiteParBoite: a.quantiteParBoite,
-  }));
+  const articlesPromise = aggregationsPromise.then(async (aggregations) => {
+    const stockMap = calculerStocksDepuisAgregats(aggregations);
+    const articleIdsAvecMouvements = Array.from(stockMap.keys());
+
+    const allArticles = await prisma.article.findMany({
+      where: {
+        OR: [
+          { stockInitial: { not: 0 } },
+          { stockMinimum: { gt: 0 } },
+          { codeBarre: { not: null } },
+          ...(articleIdsAvecMouvements.length > 0
+            ? [{ id: { in: articleIdsAvecMouvements } }]
+            : []),
+        ],
+      },
+      orderBy: { designation: "asc" },
+    });
+
+    return allArticles.map((a) => ({
+      id: a.id,
+      designation: a.designation,
+      reference: a.reference,
+      codeBarre: a.codeBarre,
+      stockMinimum: a.stockMinimum,
+      stockActuel: a.stockInitial + (stockMap.get(a.id)?.stockDepot ?? 0),
+      // Champs éditables par le chef d'équipe (le prix n'est volontairement pas transmis)
+      fournisseur: a.fournisseur,
+      referenceFournisseur: a.referenceFournisseur,
+      categorie: a.categorie,
+      unite: normaliserUnite(a.unite),
+      quantiteParBoite: a.quantiteParBoite,
+    }));
+  });
 
   return (
     <DepartMatinClient
-      chantiers={chantiers}
-      articles={articlesWithStock}
-      outillages={outillages}
-      deployeParChantier={deployeParChantier}
+      chantiersPromise={chantiersPromise}
+      articlesPromise={articlesPromise}
+      outillagesPromise={outillagesPromise}
+      deployePromise={deployePromise}
       username={username}
     />
-  );
-}
-
-/** Squelette affiché pendant le chargement des données dynamiques (streaming). */
-function DepartMatinSkeleton() {
-  return (
-    <div className="animate-pulse space-y-4">
-      <div className="h-11 rounded-xl bg-slate-200/80 dark:bg-white/[0.06]" />
-      <div className="grid grid-cols-2 gap-3">
-        <div className="h-24 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
-        <div className="h-24 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
-      </div>
-      <div className="h-40 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
-      <div className="h-32 rounded-2xl bg-slate-200/80 dark:bg-white/[0.06]" />
-    </div>
   );
 }
 
@@ -191,9 +185,7 @@ export default async function DepartMatinPage() {
 
       {/* Contenu principal (div neutre pour éviter l'imbrication de balises <main> avec layout.tsx) */}
       <div className="flex-1 p-4 sm:p-6 lg:max-w-4xl lg:mx-auto w-full selection:bg-indigo-500/30">
-        <Suspense fallback={<DepartMatinSkeleton />}>
-          <DepartMatinData username={session.username} />
-        </Suspense>
+        <DepartMatinData username={session.username} />
       </div>
     </div>
   );
